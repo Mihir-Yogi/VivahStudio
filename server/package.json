@@ -10,6 +10,7 @@
     "start": "node src/index.js"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "@vivah/shared": "*",
     "express": "^5.1.0",
     "google-auth-library": "^11.3.4",

@@ -4,7 +4,7 @@
    everything is now saved through the Express API instead of the browser.
    ===================================================================== */
 import {SLOTS, GRID_SLOTS, CATEGORIES, typeOf, DAY, mins, t12, slotsOf, slotText, clashes} from '@vivah/shared';
-import {api, upload, onChange} from '../api';
+import {api, upload, onChange, adminHeaders} from '../api';
 
 export function startManager() {
   const ac = new AbortController(), signal = ac.signal;
@@ -21,10 +21,10 @@ export function startManager() {
     media = st.media;
     featured = Array.from({length:SLOTS}, (_, i) => media.some(m => m.id === st.featured[i]) ? st.featured[i] : null);
     $('storageTag').textContent = st.storage === 'mongodb' ? 'SAVED ON THE SERVER · MONGODB' : 'SAVED ON THE SERVER';
-    usageBytes = st.usage;
+    usageBytes = st.usage; uploadsTo = st.uploads || 'disk';
     draw();
   }
-  let toastT, usageBytes = 0;
+  let toastT, usageBytes = 0, uploadsTo = 'disk';
   function toast(msg, ms = 1800) { $('toast').textContent = msg; $('toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('show'), ms); }
   async function saveFeatured(msg = 'Featured updated') {
     const r = await api('/admin/featured', {method:'PUT', body:{featured}, admin:true});
@@ -186,10 +186,23 @@ export function startManager() {
     const added = [];
     try {
       for (const [n, f] of ok.entries()) {
-        const form = new FormData();
-        form.append('title', nice(f.name)); form.append('category', $('defcat').value); form.append('inGallery', inGallery ? '1' : '0');
-        form.append('file', f);
-        const {item} = await upload('/admin/media', form, p => toast(`Uploading${ok.length > 1 ? ` ${n + 1}/${ok.length}` : ''} · ${Math.round(p * 100)}%`, 60000));
+        const progress = p => toast(`Uploading${ok.length > 1 ? ` ${n + 1}/${ok.length}` : ''} · ${Math.round(p * 100)}%`, 60000);
+        let item;
+        if (uploadsTo === 'blob') {
+          // live site: the file goes straight to Vercel Blob storage, then the API records it
+          const {upload:toBlob} = await import('@vercel/blob/client');
+          const ext = (f.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+          const b = await toBlob(`media/${Date.now().toString(36)}.${ext}`, f, {access:'public', handleUploadUrl:'/api/admin/blob-upload',
+            headers:adminHeaders(), contentType:f.type || undefined, multipart:f.size > 50 * 1048576,
+            onUploadProgress:e => progress(e.percentage / 100)});
+          ({item} = await api('/admin/media', {method:'POST', admin:true,
+            body:{url:b.url, name:f.name, size:f.size, mime:f.type, title:nice(f.name), category:$('defcat').value, inGallery}}));
+        } else {
+          const form = new FormData();
+          form.append('title', nice(f.name)); form.append('category', $('defcat').value); form.append('inGallery', inGallery ? '1' : '0');
+          form.append('file', f);
+          ({item} = await upload('/admin/media', form, progress));
+        }
         media.push(item); added.push(item);
       }
     } catch (e) {

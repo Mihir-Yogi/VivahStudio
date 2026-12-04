@@ -23,6 +23,26 @@ npm run dev
 
 For production, run `npm run build` and then `npm start`.
 
+## Going live on Vercel
+
+The repo deploys as **two Vercel projects**, both from this GitHub repo:
+
+| Project | Root Directory | What it runs |
+|---------|----------------|--------------|
+| API     | `server`       | The Express API as a serverless function |
+| Website | `client`       | The Next.js site; `/api` is passed through to the API project |
+
+A serverless function has no lasting disk, so on Vercel the data lives in **MongoDB Atlas** and uploads go straight from the media manager to **Vercel Blob**. Live updates between open tabs are switched off there.
+
+API project environment variables:
+- `MONGODB_URI`: added automatically when MongoDB Atlas is connected from the project's Storage tab.
+- `BLOB_READ_WRITE_TOKEN`: added automatically when a Blob store is connected.
+- `ADMIN_KEY`: **required** on a public site. It protects the media manager.
+- `GOOGLE_CLIENT_ID`: Google sign-in for reviews.
+
+Website project environment variables:
+- `API_URL`: the API project's address, e.g. `https://vivah-studio-api.vercel.app`.
+
 ## Settings (`server/.env`, see `server/.env.example`)
 
 - `MONGODB_URI`: set this to use MongoDB. Leave it empty to use the JSON file.

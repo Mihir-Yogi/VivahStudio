@@ -7,6 +7,7 @@ const Media = mongoose.model('Media', new mongoose.Schema({
   title:String, category:String, type:{type:String, enum:['image', 'gif', 'video']},
   url:String,          // samples (hosted elsewhere)
   file:String,         // uploads: file name inside server/uploads
+  blob:Boolean,        // uploads kept in Vercel Blob (url is the blob's address)
   name:String, size:Number, mime:String,
   inGallery:{type:Boolean, default:true}, order:{type:Number, index:true}, added:Number,
 }, opts));
@@ -23,7 +24,11 @@ const NO_ID = {_id:0};
 export function mongoStore(uri) {
   return {
     kind:'mongodb',
-    async init() { await mongoose.connect(uri); await Promise.all([Media.init(), Request.init(), Meta.init()]); },
+    // a serverless function may be reused: connect once and keep the connection
+    async init() {
+      if (mongoose.connection.readyState !== 1) await mongoose.connect(uri, {serverSelectionTimeoutMS:10000});
+      await Promise.all([Media.init(), Request.init(), Meta.init()]);
+    },
 
     listMedia: () => Media.find({}, NO_ID).sort({order:1}).lean(),
     getMedia: id => Media.findOne({id}, NO_ID).lean(),

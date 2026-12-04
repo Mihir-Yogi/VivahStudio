@@ -4,6 +4,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {OAuth2Client} from 'google-auth-library';
+import {del as blobDel} from '@vercel/blob';
+import {handleUpload} from '@vercel/blob/client';
 import {SAMPLES, SLOTS, CATEGORIES, EVENTS, typeOf, extOf, view, srcOf, iso, mins, slotsOf, DAY,
   sampleCalendar, normalizeCalendar, publicReview} from '@vivah/shared';
 import {broadcast, eventsHandler} from './events.js';
@@ -16,7 +18,7 @@ const changed = (req, scope = 'media') => broadcast(req.get('x-client-id'), scop
 const h = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const bad = (res, error, code = 400) => res.status(code).json({error});
 
-export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClientId = ''}) {
+export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClientId = '', blob = false, live = true}) {
   // reviews can only be written from a signed-in Google account (the rest of the site needs no sign-in)
   const google = googleClientId ? new OAuth2Client(googleClientId) : null;
   // the website sends the access token from Google's sign-in window; Google tells us whose it is
@@ -35,8 +37,10 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
   async function seed(force = false) {
     if (!force && await store.getMeta('seeded')) return;
     if (force) {
+      const urls = (await store.listMedia()).filter(m => m.blob).map(m => m.url);
       await store.clearAll();
-      for (const f of await fs.readdir(uploadsDir).catch(() => [])) if (f !== '.gitkeep') await fs.rm(path.join(uploadsDir, f), {force:true});
+      if (urls.length) await blobDel(urls).catch(e => console.error('blob delete', e));
+      if (!blob) for (const f of await fs.readdir(uploadsDir).catch(() => [])) if (f !== '.gitkeep') await fs.rm(path.join(uploadsDir, f), {force:true});
     }
     for (const it of SAMPLES) await store.insertMedia({...it, added:Date.now()});
     await store.setMeta('featured', SAMPLES.map(x => x.id));
@@ -57,8 +61,9 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     return Array.from({length:SLOTS}, (_, i) => ids.has(f[i]) ? f[i] : null);
   }
   const adminView = m => ({id:m.id, title:m.title, category:m.category, type:m.type, src:srcOf(m), inGallery:!!m.inGallery,
-    order:m.order, name:m.name, size:m.size, added:m.added, sample:!!m.url});
+    order:m.order, name:m.name, size:m.size, added:m.added, sample:!!m.url && !m.blob});
   async function usage() {
+    if (blob) return (await store.listMedia()).reduce((n, m) => n + (m.blob ? m.size || 0 : 0), 0);
     let n = 0;
     for (const f of await fs.readdir(uploadsDir).catch(() => [])) n += (await fs.stat(path.join(uploadsDir, f)).catch(() => ({size:0}))).size;
     return n;
@@ -75,7 +80,9 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
 
   /* ---------- public: website ---------- */
   api.get('/health', (req, res) => res.json({ok:true, storage:store.kind}));
-  api.get('/events', eventsHandler);
+  // live updates need a server that stays up; a serverless function doesn't, so on Vercel
+  // the answer is "204 no content", which tells the browser not to keep reconnecting
+  api.get('/events', live ? eventsHandler : (req, res) => res.status(204).end());
 
   // HERO → the featured cards; GALLERY → everything marked "show in gallery", in order
   api.get('/site', h(async (req, res) => {
@@ -149,24 +156,52 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     await seed();
     const media = await store.listMedia();
     res.set('Cache-Control', 'no-store');
-    res.json({media:media.map(adminView), featured:await getFeatured(media), usage:await usage(), storage:store.kind});
+    res.json({media:media.map(adminView), featured:await getFeatured(media), usage:await usage(), storage:store.kind, uploads:blob ? 'blob' : 'disk'});
   }));
 
   const upload = multer({
-    storage:multer.diskStorage({
+    // (with Vercel Blob nothing is written here; multer would create the folder, and a function's disk is read-only)
+    storage:blob ? multer.memoryStorage() : multer.diskStorage({
       destination:uploadsDir,
       filename:(req, f, cb) => cb(null, newId() + '.' + (extOf(f.originalname).replace(/[^a-z0-9]/g, '') || 'bin')),
     }),
     limits:{fileSize:maxUploadMb * 1048576, files:1},
     fileFilter:(req, f, cb) => cb(null, !!typeOf(f)),
   });
-  admin.post('/media', upload.single('file'), h(async (req, res) => {
+  const nextOrder = media => media.reduce((m, x) => Math.max(m, x.order), -1) + 1;
+  // Vercel Blob: the media manager uploads the file straight to Blob storage (big films
+  // can't pass through a serverless function), after asking here for a one-time token
+  admin.post('/blob-upload', h(async (req, res) => {
+    if (!blob) return bad(res, 'Uploads are stored on this server', 400);
+    const out = await handleUpload({body:req.body, request:req,
+      onBeforeGenerateToken:async () => ({
+        allowedContentTypes:['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime', 'video/ogg'],
+        maximumSizeInBytes:maxUploadMb * 1048576, addRandomSuffix:true})});
+    res.json(out);
+  }));
+  // …then tells us where it landed
+  async function addBlobMedia(req, res) {
+    const b = req.body || {}, url = str(b.url, 1000);
+    let host = '';
+    try { host = new URL(url).hostname; } catch {}
+    if (!/\.public\.blob\.vercel-storage\.com$/.test(host)) return bad(res, 'Upload to Vercel Blob first');
+    const type = typeOf({type:str(b.mime, 100), name:str(b.name, 200)});
+    if (!type) return bad(res, 'Only photos (JPG, PNG, WEBP), GIFs and videos (MP4, WEBM)', 415);
+    const media = await store.listMedia();
+    const it = {id:newId(), title:str(b.title, 120) || 'Untitled', category:str(b.category, 40) || CATEGORIES[0], type,
+      url, blob:true, name:str(b.name, 200), size:Math.max(0, Number(b.size) || 0), mime:str(b.mime, 100),
+      inGallery:!!b.inGallery, order:nextOrder(media), added:Date.now()};
+    await store.insertMedia(it);
+    changed(req);
+    res.status(201).json({item:adminView(it)});
+  }
+  admin.post('/media', (req, res, next) => (req.is('application/json') ? h(addBlobMedia)(req, res, next) : next()), upload.single('file'), h(async (req, res) => {
     const f = req.file;
     if (!f) return bad(res, 'Only photos (JPG, PNG, WEBP), GIFs and videos (MP4, WEBM)', 415);
     const media = await store.listMedia(), b = req.body || {};
     const it = {id:newId(), title:str(b.title, 120) || 'Untitled', category:str(b.category, 40) || CATEGORIES[0], type:typeOf(f),
       file:f.filename, name:str(f.originalname, 200), size:f.size, mime:f.mimetype, inGallery:b.inGallery === '1' || b.inGallery === 'true',
-      order:media.reduce((m, x) => Math.max(m, x.order), -1) + 1, added:Date.now()};
+      order:nextOrder(media), added:Date.now()};
     await store.insertMedia(it);
     changed(req);
     res.status(201).json({item:adminView(it)});
@@ -187,6 +222,7 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     const it = await store.deleteMedia(req.params.id);
     if (!it) return bad(res, 'Not found', 404);
     if (it.file) await fs.rm(path.join(uploadsDir, path.basename(it.file)), {force:true});
+    if (it.blob) await blobDel(it.url).catch(e => console.error('blob delete', e));
     const f = (await store.getMeta('featured')) || [];
     await store.setMeta('featured', f.map(id => id === it.id ? null : id));
     changed(req);

@@ -7,6 +7,8 @@ export const CLIENT_ID = typeof crypto !== 'undefined' && crypto.randomUUID
 
 const KEY = 'vivah-admin-key';
 const adminKey = () => { try { return sessionStorage.getItem(KEY) || ''; } catch { return ''; } };
+// headers for calls the API makes on the media manager's behalf (e.g. the Blob upload token)
+export const adminHeaders = () => ({'x-client-id':CLIENT_ID, ...(adminKey() ? {'x-admin-key':adminKey()} : {})});
 
 export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }

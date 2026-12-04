@@ -9,6 +9,7 @@
     "start": "next start -p 3000"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "@vivah/shared": "*",
     "gsap": "^3.12.5",
     "next": "latest",
