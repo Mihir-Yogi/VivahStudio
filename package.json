@@ -1,0 +1,14 @@
+{
+  "name": "vivah-studio",
+  "private": true,
+  "description": "VIVAH Studio — Next.js (React) website + Express/MongoDB API",
+  "workspaces": ["shared", "server", "client"],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "concurrently -k -n api,web -c yellow,cyan \"npm run start -w server\" \"npm run start -w client\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

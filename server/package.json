@@ -1,0 +1,19 @@
+{
+  "name": "@vivah/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "VIVAH Studio API — Express + MongoDB (Mongoose), JSON-file store when no MongoDB is configured",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node --watch-path=src --watch-path=../shared src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "@vivah/shared": "*",
+    "express": "^5.1.0",
+    "google-auth-library": "^11.3.4",
+    "mongoose": "^8.9.0",
+    "multer": "^2.0.0"
+  }
+}

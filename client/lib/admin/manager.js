@@ -1,0 +1,503 @@
+/* =====================================================================
+   VIVAH media manager — featured slots, library (uploads, gallery order),
+   booking calendar and requests. Ported 1:1 from the original admin page;
+   everything is now saved through the Express API instead of the browser.
+   ===================================================================== */
+import {SLOTS, GRID_SLOTS, CATEGORIES, typeOf, DAY, mins, t12, slotsOf, slotText, clashes} from '@vivah/shared';
+import {api, upload, onChange} from '../api';
+
+export function startManager() {
+  const ac = new AbortController(), signal = ac.signal;
+  const on = (t, ev, fn) => t.addEventListener(ev, fn, {signal});
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2, '0');
+  let media = [], featured = [];
+
+  /* ---------- load / save ---------- */
+  async function load() {
+    let st;
+    try { st = await api('/admin/state', {admin:true}); $('warn').hidden = true; }
+    catch (e) { if (e.status === 401) toast('That key was not accepted', 4000); else $('warn').hidden = false; return; }
+    media = st.media;
+    featured = Array.from({length:SLOTS}, (_, i) => media.some(m => m.id === st.featured[i]) ? st.featured[i] : null);
+    $('storageTag').textContent = st.storage === 'mongodb' ? 'SAVED ON THE SERVER · MONGODB' : 'SAVED ON THE SERVER';
+    usageBytes = st.usage;
+    draw();
+  }
+  let toastT, usageBytes = 0;
+  function toast(msg, ms = 1800) { $('toast').textContent = msg; $('toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('show'), ms); }
+  async function saveFeatured(msg = 'Featured updated') {
+    const r = await api('/admin/featured', {method:'PUT', body:{featured}, admin:true});
+    featured = r.featured; draw(); toast(msg);
+  }
+  async function saveItem(it, msg) {
+    await api('/admin/media/' + encodeURIComponent(it.id), {method:'PATCH', body:{title:it.title, category:it.category, inGallery:!!it.inGallery}, admin:true});
+    draw(); if (msg) toast(msg);
+  }
+
+  /* ---------- media element ---------- */
+  function mediaEl(it, play) {
+    let el;
+    if (it.type === 'video') {
+      el = document.createElement('video');
+      Object.assign(el, {muted:true, loop:true, playsInline:true, preload:'metadata', src:it.src});
+      el.setAttribute('playsinline', '');
+      if (play) { el.autoplay = true; }
+    } else {
+      el = document.createElement('img'); el.src = it.src; el.alt = ''; el.decoding = 'async'; el.loading = 'lazy';
+    }
+    return el;
+  }
+  // same rule as the website: portrait and square media are shown whole,
+  // with a blurred copy of themselves filling both sides
+  const BLUR_BELOW = 1.05;
+  function framed(it, play) {
+    const box = document.createElement('div'), el = mediaEl(it, play);
+    box.className = 'mf'; box.append(el);
+    const check = (w, h) => {
+      if (!w || !h || w / h >= BLUR_BELOW) return;
+      const bg = mediaEl(it, play); bg.className = 'mbg'; bg.removeAttribute('loading');
+      box.classList.add('blurfit'); box.prepend(bg);
+      if (bg.tagName === 'VIDEO') {
+        el.addEventListener('play', () => { bg.currentTime = el.currentTime; bg.play().catch(() => {}); });
+        el.addEventListener('pause', () => bg.pause());
+      }
+      box.dispatchEvent(new CustomEvent('portrait', {bubbles:true}));
+    };
+    if (el.tagName === 'VIDEO') el.addEventListener('loadedmetadata', () => check(el.videoWidth, el.videoHeight), {once:true});
+    else if (el.complete && el.naturalWidth) queueMicrotask(() => check(el.naturalWidth, el.naturalHeight));
+    else el.addEventListener('load', () => check(el.naturalWidth, el.naturalHeight), {once:true});
+    return box;
+  }
+  const byId = id => media.find(m => m.id === id);
+  const TYPE = {image:'PHOTO', gif:'GIF', video:'VIDEO'};
+
+  /* ---------- featured slots ---------- */
+  function slotEl(i) {
+    const it = byId(featured[i]), d = document.createElement('div');
+    d.className = 'slot' + (it ? '' : ' empty'); d.dataset.slot = i;
+    if (it) {
+      d.draggable = true;
+      d.append(framed(it, true));
+      d.insertAdjacentHTML('beforeend', `<span class="num">${pad(i + 1)}</span><span class="ttl"></span><button class="sw" title="Change">⇄</button><button class="x" title="Remove from featured">✕</button>`);
+      d.querySelector('.ttl').textContent = it.title;
+      d.querySelector('.x').onclick = e => { e.stopPropagation(); featured[i] = null; saveFeatured('Removed from featured'); };
+    } else d.innerHTML = `<span class="num">${pad(i + 1)}</span><span class="plus">+ ADD</span>`;
+    d.onclick = () => pickForSlot(i);
+    d.addEventListener('dragstart', e => { e.dataTransfer.setData('text/vivah-slot', i); e.dataTransfer.effectAllowed = 'move'; d.classList.add('dragging'); });
+    d.addEventListener('dragend', () => d.classList.remove('dragging'));
+    dropTarget(d, async e => {
+      const dt = e.dataTransfer;
+      if (dt.files.length) {
+        const n = dt.files.length, [first, ...rest] = await addFiles(dt.files, false);
+        if (!first) return;
+        place(first.id, i);
+        for (const r of rest) { const j = featured.indexOf(null); if (j >= 0) featured[j] = r.id; }
+        saveFeatured(rest.length ? `Featured ${n} files` : 'Uploaded to slot ' + pad(i + 1));
+      } else if (dt.types.includes('text/vivah-slot')) {
+        const from = +dt.getData('text/vivah-slot'); if (from === i) return;
+        [featured[from], featured[i]] = [featured[i], featured[from]]; saveFeatured('Swapped slots ' + pad(from + 1) + ' & ' + pad(i + 1));
+      } else if (dt.types.includes('text/vivah-id')) {
+        place(dt.getData('text/vivah-id'), i); saveFeatured('Featured in slot ' + pad(i + 1));
+      }
+    });
+    return d;
+  }
+  // put an item in a slot; if it was already featured elsewhere, the two swap
+  function place(id, i) {
+    const was = featured.indexOf(id);
+    if (was >= 0) featured[was] = featured[i];
+    featured[i] = id;
+  }
+
+  /* ---------- library ---------- */
+  function itemEl(it) {
+    const a = document.createElement('article'), slot = featured.indexOf(it.id);
+    const gal = media.filter(m => m.inGallery), gi = gal.indexOf(it);
+    a.className = 'item'; a.draggable = true; a.dataset.id = it.id;
+    const th = document.createElement('div'); th.className = 'thumb'; th.append(framed(it, false));
+    th.insertAdjacentHTML('beforeend', `<span class="badge">${TYPE[it.type]}</span>` +
+      (slot >= 0 ? `<span class="feat">★ ${pad(slot + 1)}</span>` : '') +
+      (gi >= 0 ? `<span class="gno">GALLERY #${pad(gi + 1)}</span>` : ''));
+    th.addEventListener('portrait', () => th.insertAdjacentHTML('beforeend', '<span class="pb" title="Portrait: shown whole with blurred sides">BLUR SIDES</span>'), {once:true});
+    const v = th.querySelector('video');
+    if (v) { a.onmouseenter = () => v.play().catch(() => {}); a.onmouseleave = () => v.pause(); }
+    const m = document.createElement('div'); m.className = 'meta';
+    m.innerHTML = `<input type="text" aria-label="Title">
+      <div class="row"><select class="sel" aria-label="Category"></select><label class="tog"><input type="checkbox"> GALLERY</label></div>
+      <div class="row"><button class="mini fb"></button><button class="mini del" title="Delete">DELETE</button></div>
+      <div class="row"><button class="mini mv" data-d="-1" title="Move earlier in the gallery">← EARLIER</button><button class="mini mv" data-d="1" title="Move later in the gallery">LATER →</button></div>`;
+    m.querySelectorAll('.mv').forEach(b => b.onclick = () => { const k = media.indexOf(it); moveTo(k, k + +b.dataset.d); });
+    const t = m.querySelector('input[type=text]'), s = m.querySelector('select'), g = m.querySelector('input[type=checkbox]'), fb = m.querySelector('.fb');
+    t.value = it.title; t.onchange = () => { it.title = t.value.trim() || 'Untitled'; saveItem(it, 'Title saved'); };
+    t.onkeydown = e => { if (e.key === 'Enter') t.blur(); };
+    for (const c of new Set([...CATEGORIES, it.category])) s.add(new Option(c, c, false, c === it.category));
+    s.onchange = () => { it.category = s.value; saveItem(it, 'Category saved'); };
+    g.checked = !!it.inGallery; g.onchange = () => { it.inGallery = g.checked; saveItem(it, g.checked ? 'Shown in gallery' : 'Hidden from gallery'); };
+    fb.textContent = slot >= 0 ? `★ SLOT ${pad(slot + 1)}` : '☆ FEATURE'; fb.classList.toggle('on', slot >= 0);
+    fb.onclick = () => pickSlotFor(it);
+    m.querySelector('.del').onclick = async () => {
+      if (!confirm(`Delete “${it.title}”? It will be removed from the library, the gallery and the featured grid.`)) return;
+      await api('/admin/media/' + encodeURIComponent(it.id), {method:'DELETE', admin:true});
+      media = media.filter(x => x !== it); featured = featured.map(id => id === it.id ? null : id);
+      await saveFeatured('Deleted');
+    };
+    a.append(th, m);
+    a.addEventListener('dragstart', e => {
+      if (e.target.closest('input,select,button')) return;
+      e.dataTransfer.setData('text/vivah-id', it.id); e.dataTransfer.effectAllowed = 'copyMove'; a.classList.add('dragging');
+    });
+    a.addEventListener('dragend', () => a.classList.remove('dragging'));
+    dropTarget(a, async e => {
+      const dt = e.dataTransfer;
+      if (dt.files.length) { await addFiles(dt.files, true); return; }
+      const id = dt.getData('text/vivah-id'); if (!id || id === it.id) return;
+      // move the dragged card to this card's place
+      await moveTo(media.findIndex(x => x.id === id), media.indexOf(it));
+    });
+    return a;
+  }
+  async function moveTo(from, to) {
+    if (from < 0 || to < 0 || to >= media.length || from === to) return;
+    const [moved] = media.splice(from, 1); media.splice(to, 0, moved);
+    media.forEach((x, k) => x.order = k);
+    await api('/admin/media-order', {method:'PUT', body:{ids:media.map(x => x.id)}, admin:true});
+    draw(); toast('Gallery order saved');
+  }
+
+  /* ---------- drag & drop helper ---------- */
+  function dropTarget(el, fn) {
+    el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('over'); });
+    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('over'); });
+    el.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); el.classList.remove('over'); fn(e); });
+  }
+  on(window, 'dragover', e => e.preventDefault());
+  on(window, 'drop', e => e.preventDefault());
+
+  /* ---------- uploads (sent to the server one by one, with progress) ---------- */
+  const nice = name => name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) || 'Untitled';
+  async function addFiles(files, inGallery) {
+    const list = [...files], ok = list.filter(f => typeOf(f));
+    const heic = list.some(f => /\.hei[cf]$/i.test(f.name) || /hei[cf]/i.test(f.type));
+    if (!ok.length) {
+      toast(heic ? 'iPhone HEIC photos can’t be shown in browsers — export them as JPG first' : 'Only photos (JPG, PNG, WEBP), GIFs and videos (MP4, WEBM)', 4200);
+      return [];
+    }
+    const added = [];
+    try {
+      for (const [n, f] of ok.entries()) {
+        const form = new FormData();
+        form.append('title', nice(f.name)); form.append('category', $('defcat').value); form.append('inGallery', inGallery ? '1' : '0');
+        form.append('file', f);
+        const {item} = await upload('/admin/media', form, p => toast(`Uploading${ok.length > 1 ? ` ${n + 1}/${ok.length}` : ''} · ${Math.round(p * 100)}%`, 60000));
+        media.push(item); added.push(item);
+      }
+    } catch (e) {
+      console.error(e);
+      toast('Could not save: ' + ((e && e.message) || 'unknown error'), 5000);
+    }
+    draw();
+    if (added.length) {
+      const skipped = list.length - added.length;
+      toast(`Uploaded ${added.length} file${added.length > 1 ? 's' : ''}` + (skipped ? ` · skipped ${skipped} unsupported` : ''), skipped ? 3500 : 1800);
+    }
+    return added;
+  }
+  for (const input of [$('file'), $('drop').querySelector('input')]) input.onchange = async () => { await addFiles(input.files, true); input.value = ''; };
+  dropTarget($('drop'), e => e.dataTransfer.files.length && addFiles(e.dataTransfer.files, true));
+  $('defcat').replaceChildren(...CATEGORIES.map(c => new Option(c, c)));
+
+  /* ---------- picker modal ---------- */
+  let modalSlot = -1;
+  function openModal(title, slotMode) {
+    $('mtitle').textContent = title; $('pick').innerHTML = ''; $('pick').classList.toggle('slots', slotMode);
+    $('mfoot').style.display = slotMode ? 'none' : '';
+    $('modal').classList.add('open');
+  }
+  const closeModal = () => { $('modal').classList.remove('open'); $('pick').innerHTML = ''; };
+  $('mclose').onclick = closeModal;
+  $('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
+  on(window, 'keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+  function pickForSlot(i) {
+    modalSlot = i;
+    openModal(`Choose what goes in slot ${pad(i + 1)}${i < GRID_SLOTS ? '' : ' (ribbon only)'}`, false);
+    $('mclear').style.display = featured[i] ? '' : 'none';
+    if (!media.length) $('pick').innerHTML = '<p class="empty-lib">Your library is empty — upload something.</p>';
+    for (const it of media) {
+      const b = document.createElement('button'), th = document.createElement('div');
+      th.className = 'thumb'; th.append(framed(it, false));
+      const s = featured.indexOf(it.id);
+      if (s >= 0) th.insertAdjacentHTML('beforeend', `<span class="feat">★ ${pad(s + 1)}</span>`);
+      b.append(th); b.insertAdjacentHTML('beforeend', '<span class="pt"></span>'); b.querySelector('.pt').textContent = it.title;
+      b.onclick = () => { place(it.id, i); closeModal(); saveFeatured('Featured in slot ' + pad(i + 1)); };
+      $('pick').append(b);
+    }
+  }
+  $('mclear').onclick = () => { featured[modalSlot] = null; closeModal(); saveFeatured('Slot emptied'); };
+  on(window, 'unhandledrejection', e => toast('Something went wrong: ' + ((e.reason && e.reason.message) || e.reason), 5000));
+  $('mfile').onchange = async () => {
+    const [it] = await addFiles($('mfile').files, false); $('mfile').value = '';
+    if (it) { place(it.id, modalSlot); closeModal(); saveFeatured('Uploaded to slot ' + pad(modalSlot + 1)); }
+  };
+
+  function pickSlotFor(it) {
+    openModal(`Feature “${it.title}” in which slot?`, true);
+    featured.forEach((id, i) => {
+      const b = document.createElement('button'), th = document.createElement('div'), cur = byId(id);
+      th.className = 'thumb';
+      if (cur) th.append(framed(cur, false));
+      th.insertAdjacentHTML('beforeend', `<span class="badge">${pad(i + 1)}${i < GRID_SLOTS ? ' · GRID' : ' · RIBBON'}</span>`);
+      b.append(th); b.insertAdjacentHTML('beforeend', '<span class="pt"></span>');
+      b.querySelector('.pt').textContent = cur ? (cur.id === it.id ? 'Here now' : 'Replace ' + cur.title) : 'Empty';
+      b.onclick = () => { place(it.id, i); closeModal(); saveFeatured('Featured in slot ' + pad(i + 1)); };
+      $('pick').append(b);
+    });
+    if (featured.includes(it.id)) {
+      $('mfoot').style.display = ''; $('mclear').style.display = ''; $('mfoot').querySelector('label').style.display = 'none';
+      modalSlot = featured.indexOf(it.id);
+    }
+  }
+  on($('modal'), 'transitionend', () => { if (!$('modal').classList.contains('open')) $('mfoot').querySelector('label').style.display = ''; });
+
+  /* ---------- reset ---------- */
+  $('reset').onclick = async () => {
+    if (!confirm('Reset the demo? This deletes everything uploaded here, all booking requests and calendar changes, and brings back the samples.')) return;
+    await api('/admin/reset', {method:'POST', admin:true}); await load(); await loadBookings(); await loadReviews(); toast('Demo reset');
+  };
+
+  /* ---------- draw ---------- */
+  function draw() {
+    $('fgrid').replaceChildren(...Array.from({length:GRID_SLOTS}, (_, i) => slotEl(i)));
+    $('rgrid').replaceChildren(...Array.from({length:SLOTS - GRID_SLOTS}, (_, i) => slotEl(GRID_SLOTS + i)));
+    $('lib').replaceChildren(...(media.length ? media.map(itemEl) : []));
+    if (!media.length) $('lib').innerHTML = '<p class="empty-lib">Nothing here yet — drop your first photos or films above.</p>';
+    $('count').textContent = `· ${pad(media.length)} ITEMS · ${pad(media.filter(m => m.inGallery).length)} IN GALLERY`;
+    const up = media.reduce((n, m) => n + (m.sample ? 0 : m.size || 0), 0) || usageBytes;
+    $('usage').textContent = `UPLOADS STORED ON THE SERVER: ${(up / 1048576).toFixed(1)} MB`;
+  }
+
+  /* ---------- bookings: calendar + requests ---------- */
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+  const parseISO = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const isoD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const longDate = d => d.toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short', year:'numeric'});
+  const tday = new Date(); tday.setHours(0, 0, 0, 0);
+  let calData = {booked:{}, leave:{}}, reqs = [], bkView = new Date(tday.getFullYear(), tday.getMonth(), 1), bkSel = null, rqFilter = 'pending';
+  const bkSlots = k => slotsOf(calData.booked[k]);
+  const bkState = k => { const s = bkSlots(k); return s.some(x => x.full) ? 'booked' : s.length ? 'part' : calData.leave[k] ? 'leave' : 'free'; };
+  const isPast = k => parseISO(k) < tday;
+  const HOURS = []; for (let n = mins(DAY.from); n <= mins(DAY.to); n += 30) HOURS.push(`${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`);
+  // what's already on a request's date (customers don't pick hours — the studio does when approving)
+  const dayNote = k => calData.leave[k] ? 'STUDIO LEAVE ON THIS DATE' : bkSlots(k).some(x => x.full) ? 'DATE ALREADY BOOKED (FULL DAY)'
+    : bkSlots(k).length ? 'PART BOOKED: ' + bkSlots(k).map(slotText).join(', ').toUpperCase() : '';
+  const reqWhen = r => r.status === 'approved' && r.cover ? (r.cover === 'half' ? `HALF DAY · ${t12(r.from)} – ${t12(r.to)}` : 'FULL DAY') : 'TIMING: CONFIRM ON CALL';
+
+  async function loadBookings() {
+    try { ({calendar:calData, requests:reqs} = await api('/admin/bookings', {admin:true})); } catch (e) { return; }
+    drawBk();
+  }
+  async function saveCal(msg) {
+    ({calendar:calData} = await api('/admin/calendar', {method:'PUT', body:calData, admin:true}));
+    drawBk(); toast(msg);
+  }
+  async function saveReq(r, patch, msg) {
+    const {request} = await api('/admin/requests/' + encodeURIComponent(r.id), {method:'PATCH', body:patch, admin:true});
+    Object.assign(r, request); drawBk(); toast(msg);
+  }
+
+  function drawBk() {
+    const y = bkView.getFullYear(), m = bkView.getMonth(), lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    $('bkM').innerHTML = `${MONTHS[m]} <em>${y}</em>`;
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(y, m, 1 - lead + i), k = isoD(d), inM = d.getMonth() === m, b = document.createElement('button');
+      const waiting = reqs.filter(r => r.date === k && r.status === 'pending').length;
+      b.className = 'bd ' + (inM ? bkState(k) : 'out') + (d < tday ? ' past' : '') + (+d === +tday ? ' today' : '') + (bkSel === k ? ' picked' : '');
+      b.innerHTML = d.getDate() + (inM && waiting ? `<span class="rq">${waiting}</span>` : '');
+      b.title = bkSlots(k).map(x => `${x.label} · ${slotText(x)}`).join('\n') || calData.leave[k] || '';
+      if (inM) b.onclick = () => { bkSel = k; drawBk(); }; else b.tabIndex = -1;
+      cells.push(b);
+    }
+    $('bkGrid').replaceChildren(...cells);
+    drawEditor(); drawReqs();
+    const n = reqs.filter(r => r.status === 'pending').length;
+    $('bkcount').textContent = n ? `· ${pad(n)} WAITING` : '';
+  }
+  function drawEditor() {
+    const ed = $('bkEd');
+    if (!bkSel) { ed.innerHTML = '<p class="kick">SELECT A DATE</p><h3>Pick a day on the calendar to book it (full or half day), mark studio leave, or free it up.</h3>'; return; }
+    const k = bkSel, slots = bkSlots(k), st = bkState(k);
+    const list = slots.length ? `<div class="bslots">${slots.map((x, i) => `<div class="bslot"><span><b>${escH(x.label)}</b>${slotText(x)}</span><button class="mini del" data-i="${i}" ${isPast(k) ? 'disabled' : ''}>REMOVE</button></div>`).join('')}</div>`
+      : calData.leave[k] ? `<p class="note">Studio leave: ${escH(calData.leave[k])}</p>` : '';
+    if (isPast(k)) {
+      ed.innerHTML = `<p class="kick">PAST DATE</p><h3>${longDate(parseISO(k))}</h3>${list}<p class="note">This date has passed, so it can't be booked or changed.</p>`;
+      return;
+    }
+    const waiting = reqs.filter(r => r.date === k && r.status === 'pending');
+    const hourOpts = sel => HOURS.map(h => `<option value="${h}"${h === sel ? ' selected' : ''}>${t12(h)}</option>`).join('');
+    ed.innerHTML = `<p class="kick">EDIT DATE</p><h3>${longDate(parseISO(k))}</h3>${list}
+      <div class="seg"><button data-s="free">FREE</button><button data-s="booked">BOOK</button><button data-s="leave">LEAVE</button></div>
+      <div class="seg two" id="bkCov"><button data-c="full">FULL DAY</button><button data-c="half">HALF DAY</button></div>
+      <div class="f2" id="bkTimes"><label class="fld"><span>FROM</span><select id="bkFrom">${hourOpts('09:00')}</select></label><label class="fld"><span>TO</span><select id="bkTo">${hourOpts('13:00')}</select></label></div>
+      <label class="fld"><span id="lblName">CLIENT / EVENT</span><input id="bkLabel" maxlength="80"></label>
+      <button class="pill solid" id="bkSave">SAVE DATE</button>
+      ${waiting.length ? `<p class="note" style="margin-top:14px">${waiting.length} request${waiting.length > 1 ? 's' : ''} waiting for this date — see below.</p>` : ''}`;
+    ed.querySelectorAll('.bslot .del').forEach(b => b.onclick = () => {
+      const s = bkSlots(k).filter((_, i) => i !== +b.dataset.i);
+      if (s.length) calData.booked[k] = s; else delete calData.booked[k];
+      saveCal('Booking removed');
+    });
+    let pickSt = st === 'part' ? 'booked' : st, cov = st === 'part' ? 'half' : 'full';
+    const segs = ed.querySelectorAll('.seg:not(.two) button'), covs = ed.querySelectorAll('#bkCov button');
+    const mark = () => {
+      segs.forEach(b => b.classList.toggle('on', b.dataset.s === pickSt));
+      covs.forEach(b => b.classList.toggle('on', b.dataset.c === cov));
+      $('bkCov').hidden = pickSt !== 'booked'; $('bkTimes').hidden = pickSt !== 'booked' || cov !== 'half';
+      $('lblName').textContent = pickSt === 'leave' ? 'REASON' : 'CLIENT / EVENT';
+      $('bkLabel').placeholder = pickSt === 'leave' ? 'e.g. Studio holiday' : 'e.g. Sharma wedding';
+      $('bkLabel').disabled = pickSt === 'free';
+      $('bkSave').textContent = pickSt === 'booked' && cov === 'half' && slots.length && !slots.some(x => x.full) ? 'ADD THIS SLOT' : 'SAVE DATE';
+    };
+    segs.forEach(b => b.onclick = () => { pickSt = b.dataset.s; mark(); });
+    covs.forEach(b => b.onclick = () => { cov = b.dataset.c; mark(); });
+    $('bkLabel').value = st === 'leave' ? calData.leave[k] : slots.length === 1 ? slots[0].label : '';
+    mark();
+    $('bkSave').onclick = () => {
+      const txt = $('bkLabel').value.trim();
+      if (pickSt === 'free') { delete calData.booked[k]; delete calData.leave[k]; return saveCal('Date is free again'); }
+      if (pickSt === 'leave') { delete calData.booked[k]; calData.leave[k] = txt || 'Studio leave'; return saveCal('Marked as studio leave'); }
+      delete calData.leave[k];
+      if (cov === 'full') { calData.booked[k] = [{label:txt || 'Booked', full:true}]; return saveCal('Full day booked — shows red on the website'); }
+      const from = $('bkFrom').value, to = $('bkTo').value;
+      if (mins(to) <= mins(from)) return toast('The end time must be after the start time');
+      const keep = bkSlots(k).filter(x => !x.full); // a half day replaces a full-day booking
+      if (clashes(keep, from, to)) return toast('Those hours overlap a booking already on this date');
+      calData.booked[k] = [...keep, {label:txt || 'Booked', from, to}].sort((a, b) => mins(a.from) - mins(b.from));
+      saveCal(`Booked ${t12(from)} – ${t12(to)} — rest of the day stays open`);
+    };
+  }
+  let approving = null; // id of the request whose approve panel is open
+  function drawReqs() {
+    const list = reqs.filter(r => rqFilter === 'all' || r.status === 'pending').sort((a, b) => a.date.localeCompare(b.date));
+    $('rqTabs').querySelectorAll('button').forEach(b => b.className = 'pill ' + (b.dataset.f === rqFilter ? 'solid' : 'ghost'));
+    if (!list.length) { $('reqs').innerHTML = `<p class="empty-lib">${rqFilter === 'pending' ? 'No requests waiting. Requests sent from the website’s calendar appear here.' : 'No requests yet.'}</p>`; return; }
+    const hourOpts = sel => HOURS.map(h => `<option value="${h}"${h === sel ? ' selected' : ''}>${t12(h)}</option>`).join('');
+    $('reqs').replaceChildren(...list.map(r => {
+      const c = document.createElement('article'), past = isPast(r.date), note = r.status === 'pending' ? dayNote(r.date) : '';
+      c.className = 'rq-card ' + r.status;
+      c.innerHTML = `<span class="st">${r.status.toUpperCase()}${past && r.status === 'pending' ? ' · DATE HAS PASSED' : ''}</span>
+        <span class="dt">${longDate(parseISO(r.date)).toUpperCase()}</span>
+        <span class="cv">${reqWhen(r)}</span>
+        ${note ? `<span class="dn">${escH(note)}</span>` : ''}
+        <h4>${escH(r.name)} — ${escH(r.event)}</h4>
+        <p><b><a href="tel:${escH(r.phone.replace(/[^\d+]/g, ''))}">${escH(r.phone)}</a></b>${r.note ? '<br>“' + escH(r.note) + '”' : ''}</p>
+        <div class="row">${r.status === 'pending' && !past ? '<button class="mini ok">APPROVE…</button>' : ''}${r.status === 'pending' ? '<button class="mini no">DECLINE</button>' : ''}<button class="mini del">DELETE</button></div>`;
+      const ok = c.querySelector('.ok'), no = c.querySelector('.no');
+      if (ok && approving === r.id) {
+        // after the phone call: the studio sets full day or half day + hours
+        const slots = bkSlots(r.date), partly = slots.length && !slots.some(x => x.full);
+        const box = document.createElement('div');
+        box.className = 'apv';
+        box.innerHTML = `<p class="kick">AFTER THE CALL — HOW LONG IS THE BOOKING?</p>
+          <div class="seg two"><button data-c="full">FULL DAY</button><button data-c="half">HALF DAY</button></div>
+          <div class="f2"><label class="fld"><span>FROM</span><select class="af">${hourOpts('09:00')}</select></label><label class="fld"><span>TO</span><select class="at">${hourOpts('13:00')}</select></label></div>
+          <div class="row"><button class="mini ok go">CONFIRM BOOKING</button><button class="mini cancel">CANCEL</button></div>`;
+        c.querySelector('.row').replaceWith(box);
+        let cov = partly ? 'half' : 'full';
+        const segs = box.querySelectorAll('.seg button'), times = box.querySelector('.f2');
+        const mark = () => { segs.forEach(b => b.classList.toggle('on', b.dataset.c === cov)); times.hidden = cov !== 'half'; };
+        segs.forEach(b => b.onclick = () => { cov = b.dataset.c; mark(); }); mark();
+        box.querySelector('.cancel').onclick = () => { approving = null; drawReqs(); };
+        box.querySelector('.go').onclick = async () => {
+          const label = `${r.event} — ${r.name}`, from = box.querySelector('.af').value, to = box.querySelector('.at').value;
+          if (cov === 'half' && mins(to) <= mins(from)) return toast('The end time must be after the start time');
+          const keep = bkSlots(r.date).filter(x => !x.full);
+          const clash = !!calData.leave[r.date] || (cov === 'half' ? clashes(calData.booked[r.date], from, to) : bkSlots(r.date).length > 0);
+          if (clash && !confirm('These hours are already booked or the studio is on leave. Approve anyway and replace what is on the calendar for this date?')) return;
+          delete calData.leave[r.date];
+          if (cov === 'half') calData.booked[r.date] = [...(clash ? [] : keep), {label, from, to}].sort((a, b) => mins(a.from) - mins(b.from));
+          else calData.booked[r.date] = [{label, full:true}];
+          approving = null;
+          ({calendar:calData} = await api('/admin/calendar', {method:'PUT', body:calData, admin:true}));
+          await saveReq(r, {status:'approved', cover:cov, ...(cov === 'half' ? {from, to} : {})},
+            cov === 'half' ? `Approved — ${t12(from)} – ${t12(to)} booked` : 'Approved — full day booked');
+        };
+      } else if (ok) ok.onclick = () => { approving = r.id; drawReqs(); };
+      if (no) no.onclick = () => saveReq(r, {status:'declined'}, 'Request declined');
+      const del = c.querySelector('.del');
+      if (del) del.onclick = async () => {
+        if (!confirm(`Delete the request from ${r.name}?`)) return;
+        await api('/admin/requests/' + encodeURIComponent(r.id), {method:'DELETE', admin:true});
+        reqs = reqs.filter(x => x !== r); drawBk(); toast('Request deleted');
+      };
+      c.onclick = e => { if (!e.target.closest('button, select, a')) { bkSel = r.date; const d = parseISO(r.date); bkView = new Date(d.getFullYear(), d.getMonth(), 1); drawBk(); } };
+      return c;
+    }));
+  }
+  $('bkPrev').onclick = () => { bkView = new Date(bkView.getFullYear(), bkView.getMonth() - 1, 1); drawBk(); };
+  $('bkNext').onclick = () => { bkView = new Date(bkView.getFullYear(), bkView.getMonth() + 1, 1); drawBk(); };
+  $('rqTabs').querySelectorAll('button').forEach(b => b.onclick = () => { rqFilter = b.dataset.f; drawReqs(); });
+
+  /* ---------- reviews (shown under the website's gallery) ---------- */
+  let reviews = [], knownIds = new Set();
+  async function loadReviews() {
+    try { ({reviews} = await api('/admin/reviews', {admin:true})); } catch (e) { return; }
+    knownIds = new Set(reviews.map(r => r.id));
+    drawReviews();
+  }
+  async function saveReviews(msg) {
+    ({reviews} = await api('/admin/reviews', {method:'PUT', body:{reviews, known:[...knownIds]}, admin:true}));
+    knownIds = new Set(reviews.map(r => r.id));
+    drawReviews(); if (msg) toast(msg);
+  }
+  function drawReviews() {
+    const shown = reviews.filter(r => r.show).length;
+    const waiting = reviews.filter(r => r.pending).length;
+    $('rvcount').textContent = `· ${pad(reviews.length)} REVIEWS · ${pad(shown)} ON THE WEBSITE` + (waiting ? ` · ${pad(waiting)} NEW` : '');
+    if (!reviews.length) { $('rvList').innerHTML = '<p class="empty-lib">No reviews yet — add your first one above.</p>'; return; }
+    $('rvList').replaceChildren(...reviews.map((r, i) => {
+      const c = document.createElement('article');
+      c.className = 'rv-ad' + (r.pending ? ' pending' : r.show ? '' : ' off');
+      c.innerHTML = `${r.pending ? `<span class="smp new">NEW FROM THE WEBSITE${r.created ? ' · ' + new Date(r.created).toLocaleDateString('en-IN', {day:'numeric', month:'short'}).toUpperCase() : ''} — WAITING FOR YOUR OK</span>` : ''}
+        ${r.google ? `<span class="smp g" title="Only you see this email; the website just shows “verified”">✓ GOOGLE VERIFIED · ${escH(r.google.email)}</span>` : ''}
+        <textarea maxlength="600" aria-label="Review text"></textarea>
+        <div class="row"><input type="text" class="nm" maxlength="80" aria-label="Client name"><input type="text" class="ev" maxlength="60" aria-label="Celebration"></div>
+        <div class="row"><select class="sel" aria-label="Stars">${[5, 4, 3, 2, 1].map(n => `<option value="${n}"${n === r.rating ? ' selected' : ''}>${'★'.repeat(n)}</option>`).join('')}</select>
+          <label class="tog"><input type="checkbox"${r.show ? ' checked' : ''}> ON WEBSITE</label></div>
+        ${r.pending ? '<div class="row"><button class="mini ok apr">APPROVE — SHOW ON WEBSITE</button></div>' : ''}
+        <div class="row"><button class="mini mv" data-d="-1">← EARLIER</button><button class="mini mv" data-d="1">LATER →</button><button class="mini del">DELETE</button></div>`;
+      const [ta, nm, ev] = [c.querySelector('textarea'), c.querySelector('.nm'), c.querySelector('.ev')];
+      ta.value = r.text; nm.value = r.name; ev.value = r.event;
+      // editing a sample makes it the studio's own review
+      const edit = (k, v, msg) => { if (!v) return drawReviews(); r[k] = v; delete r.sample; saveReviews(msg); };
+      ta.onchange = () => edit('text', ta.value.trim(), 'Review saved');
+      nm.onchange = () => edit('name', nm.value.trim(), 'Name saved');
+      ev.onchange = () => { r.event = ev.value.trim(); delete r.sample; saveReviews('Saved'); };
+      const apr = c.querySelector('.apr'); if (apr) apr.onclick = () => { r.show = true; delete r.pending; saveReviews('Approved — now on the website'); };
+      c.querySelector('select').onchange = e => { r.rating = +e.target.value; saveReviews('Stars saved'); };
+      c.querySelector('input[type=checkbox]').onchange = e => { r.show = e.target.checked; if (r.show) delete r.pending; saveReviews(r.show ? 'Shown on the website' : 'Hidden from the website'); };
+      c.querySelectorAll('.mv').forEach(b => b.onclick = () => {
+        const j = i + +b.dataset.d; if (j < 0 || j >= reviews.length) return;
+        [reviews[i], reviews[j]] = [reviews[j], reviews[i]]; saveReviews('Order saved');
+      });
+      c.querySelector('.del').onclick = () => { if (confirm(`Delete the review from ${r.name}?`)) { reviews.splice(i, 1); saveReviews('Review deleted'); } };
+      return c;
+    }));
+  }
+  $('rvNew').onsubmit = e => {
+    e.preventDefault();
+    const f = e.target, v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, String(x).trim()]));
+    if (!v.name || !v.text) return f.reportValidity();
+    reviews.unshift({name:v.name, event:v.event, rating:+v.rating || 5, text:v.text, show:true});
+    f.reset(); saveReviews('Review added — it shows first on the website');
+  };
+
+  // load the library first (it asks for the admin key if the server has one), then bookings and reviews
+  load().then(loadBookings).then(loadReviews);
+  // another tab, or a visitor sending a booking request, changed something
+  const stop = onChange(m => { if (m.scope === 'reviews') { loadReviews(); toast('A new review arrived from the website', 3000); } else if (m.scope === 'bookings') loadBookings(); else { load(); loadBookings(); loadReviews(); } });
+
+  return () => { ac.abort(); stop(); clearTimeout(toastT); };
+}

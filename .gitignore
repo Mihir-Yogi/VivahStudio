@@ -1,0 +1,8 @@
+node_modules/
+client/.next/
+server/uploads/*
+!server/uploads/.gitkeep
+server/data/
+.env
+server/.env
+client/.env.local

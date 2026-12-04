@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vivah Media Manager</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0a0b;--panel:#111113;--ink:#f4f1ea;--mid:#8d8b86;--line:rgba(244,241,234,.14);--line2:rgba(244,241,234,.28);--gold:#e8c770;--red:#c8102e;--green:#8fd6a5}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg)}
+body{font-family:'Inter Tight',system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+.mono{font-family:'IBM Plex Mono',monospace}
+.kick{font:400 11.5px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--mid)}
+
+/* bar */
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:18px 32px;background:rgba(10,10,11,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:600;letter-spacing:.09em;color:var(--ink);text-decoration:none}
+.logo svg{width:20px;height:16px;fill:var(--ink)}
+.crumb{font:400 11.5px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--mid)}
+.demo{font:500 10.5px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--gold);border:1px solid rgba(232,199,112,.4);border-radius:99px;padding:5px 10px}
+.bar-acts{margin-left:auto;display:flex;gap:7px}
+.pill{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 15px;border:1px solid rgba(244,241,234,.55);border-radius:99px;background:none;color:var(--ink);text-decoration:none;font-size:12px;font-weight:500;letter-spacing:.06em;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s,border-color .2s}
+.pill:hover,.pill.solid{background:var(--ink);color:var(--bg)}
+.pill.solid:hover{background:transparent;color:var(--ink)}
+.pill.ghost{border-color:var(--line2);color:var(--mid)}
+.pill.ghost:hover{background:transparent;color:var(--ink);border-color:var(--ink)}
+
+main{max-width:1280px;margin:0 auto;padding:46px 32px 120px}
+.sec+.sec{margin-top:72px}
+.sec-head{display:flex;justify-content:space-between;align-items:flex-end;gap:28px;margin-bottom:22px}
+.sec-head h2{font-weight:400;font-size:clamp(30px,3.4vw,48px);letter-spacing:-.045em;line-height:1;margin-top:10px}
+.note{max-width:30em;font-size:13px;line-height:1.45;color:var(--mid)}
+.note b{color:var(--ink);font-weight:500}
+
+/* featured mirror of the website */
+.stage{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7% 13% 6%;overflow:hidden}
+.stage:before{content:"VIVAH WEBSITE — FEATURED GRID";position:absolute;left:16px;top:13px;font:400 10.5px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--mid)}
+.fgrid{position:relative;display:grid;grid-template-columns:repeat(3,1fr);column-gap:1.7%;row-gap:2.6%}
+.fgrid:after{content:"";position:absolute;left:-12%;right:-12%;top:50%;height:1px;background:var(--line);pointer-events:none}
+.rgrid{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:12px;margin-top:12px}
+.ribbon{margin-top:18px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.ribbon .kick{flex:1 1 220px}
+.slot{position:relative;aspect-ratio:2.1/1.32;border-radius:3px;overflow:hidden;background:#131314;cursor:grab;outline:1px solid rgba(255,255,255,.07);outline-offset:-1px;transition:outline-color .15s,transform .15s}
+.slot img,.slot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.slot.empty{cursor:pointer;background:transparent;outline:1px dashed var(--line2);display:grid;place-items:center}
+.slot.empty .plus{font:400 11px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--mid)}
+.slot.empty:hover{outline-color:var(--ink)}.slot.empty:hover .plus{color:var(--ink)}
+.slot .num{position:absolute;left:7px;top:7px;z-index:1;font:500 10.5px 'IBM Plex Mono',monospace;padding:3px 6px;border-radius:99px;background:rgba(10,10,11,.75);color:var(--ink)}
+.slot .ttl{position:absolute;left:8px;right:34px;bottom:7px;z-index:1;font-size:11.5px;font-weight:600;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+.slot .x,.slot .sw{position:absolute;top:6px;z-index:1;width:24px;height:24px;border-radius:50%;border:0;background:rgba(10,10,11,.8);color:var(--ink);font-size:11px;cursor:pointer;opacity:0;transition:opacity .15s}
+.slot .x{right:6px}.slot .sw{right:34px}
+.slot:hover .x,.slot:hover .sw{opacity:1}
+.slot.over,.item.over{outline:2px solid var(--gold);outline-offset:2px}
+.slot.dragging,.item.dragging{opacity:.35}
+
+/* library */
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.sel{height:32px;padding:0 30px 0 13px;border:1px solid var(--line2);border-radius:99px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238d8b86'/%3E%3C/svg%3E") no-repeat right 12px center;appearance:none;font-size:12px;cursor:pointer}
+.drop{display:grid;place-items:center;gap:6px;margin-bottom:18px;padding:30px 20px;border:1px dashed var(--line2);border-radius:6px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
+.drop:hover,.drop.over{border-color:var(--ink);background:rgba(244,241,234,.03)}
+.drop strong{font-weight:500;font-size:15px}
+.drop span{font:400 11px 'IBM Plex Mono',monospace;color:var(--mid);letter-spacing:.04em}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:14px}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:5px;overflow:hidden;cursor:grab;transition:border-color .15s}
+.item:hover{border-color:var(--line2)}
+.thumb{position:relative;aspect-ratio:2.1/1.32;background:#18181a}
+.thumb img,.thumb video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.mf{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.mf>img,.mf>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.mf.blurfit>img:not(.mbg),.mf.blurfit>video:not(.mbg){object-fit:contain}
+.mf .mbg{filter:blur(12px) brightness(.55);transform:scale(1.25)}
+.pb{right:7px;bottom:7px;color:var(--ink)}
+.badge,.feat,.gno,.pb{position:absolute;z-index:1;font:500 10px 'IBM Plex Mono',monospace;letter-spacing:.05em;padding:3px 7px;border-radius:99px;background:rgba(10,10,11,.8)}
+.badge{left:7px;top:7px}
+.feat{right:7px;top:7px;background:var(--gold);color:#1a1405}
+.gno{left:7px;bottom:7px;color:var(--mid)}
+.meta{padding:10px 10px 11px;display:grid;gap:8px}
+.meta input[type=text]{width:100%;height:30px;padding:0 9px;border:1px solid transparent;border-radius:4px;background:transparent;font-size:13px;font-weight:500}
+.meta input[type=text]:hover{border-color:var(--line)}
+.meta input[type=text]:focus{outline:none;border-color:var(--line2);background:var(--bg)}
+.row{display:flex;align-items:center;gap:6px}
+.row .sel{height:28px;flex:1;min-width:0;font-size:11.5px}
+.tog{display:flex;align-items:center;gap:6px;font:400 10.5px 'IBM Plex Mono',monospace;letter-spacing:.04em;color:var(--mid);cursor:pointer;white-space:nowrap}
+.tog input{accent-color:var(--ink);width:14px;height:14px}
+.mini{flex:1;height:28px;border:1px solid var(--line2);border-radius:99px;background:none;font:500 10.5px 'IBM Plex Mono',monospace;letter-spacing:.05em;cursor:pointer;color:var(--ink)}
+.mini:hover{background:var(--ink);color:var(--bg)}
+.mini.on{border-color:var(--gold);color:var(--gold)}
+.mini.on:hover{background:var(--gold);color:#1a1405}
+.mini.del{flex:0 0 auto;padding:0 10px;color:var(--mid)}
+.empty-lib{grid-column:1/-1;padding:40px;text-align:center;color:var(--mid);font-size:13px}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:rgba(10,10,11,.82);backdrop-filter:blur(6px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility .2s}
+.modal.open{opacity:1;visibility:visible;pointer-events:auto}
+.sheet{width:min(860px,100%);max-height:86vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.sheet header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.sheet h3{font-weight:500;font-size:17px;letter-spacing:-.01em}
+.pick{overflow:auto;padding:16px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pick button{position:relative;display:block;padding:0;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#18181a;cursor:pointer;text-align:left}
+.pick button:hover{border-color:var(--ink)}
+.pick .pt{display:block;padding:7px 8px;font-size:11.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick .thumb{pointer-events:none}
+.pick.slots{grid-template-columns:repeat(4,1fr)}
+.sheet footer{display:flex;gap:8px;justify-content:flex-end;padding:14px 18px;border-top:1px solid var(--line)}
+#toast{position:fixed;left:50%;bottom:24px;z-index:30;transform:translate(-50%,20px);padding:9px 16px;border-radius:99px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;letter-spacing:.03em;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.warn{margin-bottom:34px;padding:14px 18px;border:1px solid rgba(232,199,112,.45);border-radius:6px;background:rgba(232,199,112,.06);font-size:13px;line-height:1.5;color:var(--ink)}
+.warn[hidden]{display:none}
+.warn b{color:var(--gold);font-weight:600}.warn a{color:var(--gold)}
+/* bookings */
+.bk{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,1fr);gap:16px;align-items:start}
+.bk-cal,.bk-ed{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px}
+.bk-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.bk-top h3{font-weight:400;font-size:26px;letter-spacing:-.035em}.bk-top h3 em{font-style:normal;color:var(--mid)}
+.bk-nav{display:flex;gap:6px}.bk-nav .pill{width:34px;padding:0;justify-content:center}
+.bk-dow,.bk-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.bk-dow{margin-bottom:6px;font:400 9.5px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--mid);text-align:center}
+.bd{position:relative;aspect-ratio:1.15;border:1px solid var(--line);border-radius:4px;background:none;color:var(--ink);font-size:14px;cursor:pointer;display:grid;place-items:center;transition:border-color .15s,background .15s}
+.bd:hover{border-color:var(--ink)}
+.bd.booked{background:var(--red);border-color:var(--red);color:#fff}
+.bd.part{background:linear-gradient(135deg,var(--red) 0 50%,rgba(200,16,46,.06) 50%);border-color:rgba(200,16,46,.7);color:#fff}
+.seg.two{grid-template-columns:1fr 1fr}
+.seg button.on[data-c]{background:var(--ink);color:var(--bg)}
+.seg[hidden],.f2[hidden]{display:none}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fld select{height:36px;padding:0 9px;border:1px solid var(--line2);border-radius:4px;background:var(--bg);font:400 14px 'Inter Tight',sans-serif;color:var(--ink);outline:none}
+.bslots{display:grid;gap:6px;margin-bottom:14px}
+.bslot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid rgba(200,16,46,.55);border-left:3px solid var(--red);border-radius:4px;font-size:13px;color:var(--mid)}
+.bslot .mini{flex:0 0 auto;width:auto;padding:0 12px}
+.bslot b{display:block;color:var(--ink);font-weight:500;margin-bottom:2px}
+.rq-card .dn{font:400 10px 'IBM Plex Mono',monospace;letter-spacing:.05em;color:#ff8fa0}
+.rq-card a{color:inherit}
+.apv{display:grid;gap:10px;padding-top:6px;border-top:1px solid var(--line)}
+.apv .seg{margin:0}.apv .f2[hidden]{display:none}.apv .fld{margin:0}
+.rq-card .cv{justify-self:start;margin:2px 0 6px;padding:3px 8px;border:1px solid var(--line2);border-radius:99px;font:400 10px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--ink)}
+.bd.leave{background:repeating-linear-gradient(135deg,rgba(244,241,234,.09) 0 1px,transparent 1px 6px);color:var(--mid)}
+.bd.past{opacity:.3}.bd.out{visibility:hidden}
+.bd .rq{position:absolute;right:4px;top:4px;min-width:15px;height:15px;padding:0 3px;border-radius:99px;background:var(--gold);color:#1a1405;font:600 9px 'IBM Plex Mono',monospace;line-height:15px}
+.bd.picked{box-shadow:0 0 0 2px var(--panel),0 0 0 3px var(--ink)}
+.bd.today{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.bk-ed h3{font-weight:400;font-size:24px;letter-spacing:-.03em;margin:8px 0 14px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:12px}
+.seg button{height:34px;border:1px solid var(--line2);border-radius:99px;background:none;color:var(--ink);font:500 10.5px 'IBM Plex Mono',monospace;letter-spacing:.05em;cursor:pointer}
+.seg button.on[data-s=free]{background:var(--ink);color:var(--bg)}
+.seg button.on[data-s=booked]{background:var(--red);border-color:var(--red);color:#fff}
+.seg button.on[data-s=leave]{background:var(--mid);border-color:var(--mid);color:var(--bg)}
+.fld{display:grid;gap:6px;margin-bottom:12px;font:400 10.5px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--mid)}
+.fld input{height:36px;padding:0 11px;border:1px solid var(--line2);border-radius:4px;background:var(--bg);font:400 14px 'Inter Tight',sans-serif;color:var(--ink);outline:none}
+.fld input:focus{border-color:var(--ink)}
+.reqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-top:16px}
+.rq-card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:5px;padding:14px 14px 12px;display:grid;gap:8px}
+.rq-card.approved{border-left-color:var(--green)}.rq-card.declined{border-left-color:var(--mid);opacity:.6}
+.rq-card h4{font-weight:500;font-size:15px}
+.rq-card .dt{font:500 11px 'IBM Plex Mono',monospace;letter-spacing:.05em}
+.rq-card p{font-size:12.5px;line-height:1.5;color:var(--mid)}.rq-card p b{color:var(--ink);font-weight:500}
+.rq-card .st{font:500 10px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--gold)}
+.rq-card.approved .st{color:var(--green)}.rq-card.declined .st{color:var(--mid)}
+.rq-card .row .mini.ok{border-color:var(--green);color:var(--green)}.rq-card .row .mini.ok:hover{background:var(--green);color:var(--bg)}
+.rq-tabs{display:flex;gap:6px}
+.foot-note{margin-top:22px;font:400 11px 'IBM Plex Mono',monospace;color:var(--mid);letter-spacing:.04em}
+
+@media (max-width:760px){
+  .bar{padding:14px 18px;flex-wrap:wrap}.crumb,.bar .sep{display:none}
+  main{padding:30px 18px 90px}.sec-head{flex-direction:column;align-items:flex-start}
+  /* mirror what phone visitors see: 2 columns × 3 rows, same order */
+  .stage{padding:12% 6% 6%}.stage:before{content:"VIVAH WEBSITE ON PHONES — FEATURED GRID"}
+  .fgrid{grid-template-columns:repeat(2,1fr);row-gap:8px;column-gap:8px}.fgrid:after{display:none}
+  .rgrid{grid-template-columns:repeat(2,1fr)}
+  .pick.slots{grid-template-columns:repeat(2,1fr)}
+  .lib{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .bk{grid-template-columns:1fr}.bk-cal,.bk-ed{padding:12px}.bk-dow,.bk-grid{gap:3px}.bd{aspect-ratio:1;font-size:13px}
+  .meta{padding:8px 7px 9px}.row{flex-wrap:wrap}.row .sel{flex:1 1 100%}
+  .mini{font-size:9.5px;height:30px}.mini.del{flex:1}
+  .drop{padding:22px 14px}
+  .toolbar{width:100%}
+}
+/* touch screens can't hover: keep slot buttons visible */
+@media (hover:none){
+  .slot .x,.slot .sw{opacity:1}
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="logo" href="index.html"><svg viewBox="0 0 22 18"><path d="M11 0l11 18h-6.200L11 9.600 6.200 18H0z"/></svg>VIVAH</a>
+  <span class="crumb sep">/</span><span class="crumb">MEDIA MANAGER</span>
+  <span class="demo" title="Uploads are saved only in this browser. Nothing is sent to a server.">DEMO · SAVED IN THIS BROWSER ONLY</span>
+  <div class="bar-acts">
+    <button class="pill ghost" id="reset">RESET DEMO</button>
+    <a class="pill solid" href="index.html" target="vivah-site">OPEN WEBSITE ↗</a>
+  </div>
+</header>
+
+<main>
+  <p class="warn" id="warn" hidden><b>Changes won’t be saved on this copy of the page.</b> Uploads work for this visit only and won’t reach the website. Open the manager through the local server instead: <a href="http://localhost:5173/admin.html">http://localhost:5173/admin.html</a></p>
+  <section class="sec">
+    <div class="sec-head">
+      <div><p class="kick">01 — FEATURED</p><h2>Featured work</h2></div>
+      <p class="note">This mirrors the website's featured grid: <b>slots 1–6 land in the grid exactly as placed here.</b> Drag cards to swap them, drop files from your computer straight onto a slot, or click a slot to pick from the library.</p>
+    </div>
+    <div class="stage"><div class="fgrid" id="fgrid"></div></div>
+    <div class="ribbon">
+      <p class="kick">SLOTS 7–8 · RIBBON ONLY — THEY SWEEP PAST IN THE 3D RIBBON BUT DON'T LAND IN THE GRID</p>
+      <div class="rgrid" id="rgrid"></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <div><p class="kick">02 — LIBRARY <span id="count"></span></p><h2>Gallery &amp; uploads</h2></div>
+      <div class="toolbar">
+        <span class="kick">NEW UPLOADS GO TO</span>
+        <select class="sel" id="defcat"></select>
+        <label class="pill solid">UPLOAD<input type="file" id="file" accept="image/*,video/*" multiple hidden></label>
+      </div>
+    </div>
+    <label class="drop" id="drop">
+      <strong>Drop photos, GIFs or videos here</strong>
+      <span>OR CLICK TO CHOOSE · JPG PNG WEBP GIF MP4 WEBM</span>
+      <input type="file" accept="image/*,video/*" multiple hidden>
+    </label>
+    <p class="note" style="margin-bottom:16px">Ticked <b>Gallery</b> items appear in the website's Explore gallery in this order — <b>drag cards to reorder</b>. Drag any card onto a featured slot to feature it.</p>
+    <div class="lib" id="lib"></div>
+    <p class="foot-note" id="usage"></p>
+  </section>
+
+  <section class="sec" id="bookings">
+    <div class="sec-head">
+      <div><p class="kick">03 — BOOKINGS <span id="bkcount"></span></p><h2>Calendar &amp; requests</h2></div>
+      <p class="note">Click an upcoming date to book it for the <b>full day</b> or a <b>half day</b> with start and end times (red on the website), or mark <b>studio leave</b>. Past dates are locked. Customers only send a date and phone number — call them, then <b>Approve</b> and choose full day or half day with the hours. Gold numbers show waiting requests.</p>
+    </div>
+    <div class="bk">
+      <div class="bk-cal">
+        <div class="bk-top"><h3 id="bkM"></h3><div class="bk-nav"><button class="pill ghost" id="bkPrev" aria-label="Previous month">←</button><button class="pill ghost" id="bkNext" aria-label="Next month">→</button></div></div>
+        <div class="bk-dow"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
+        <div class="bk-grid" id="bkGrid"></div>
+      </div>
+      <div class="bk-ed" id="bkEd"></div>
+    </div>
+    <div class="sec-head" style="margin:36px 0 0">
+      <p class="kick">BOOKING REQUESTS FROM THE WEBSITE</p>
+      <div class="rq-tabs" id="rqTabs"><button class="pill solid" data-f="pending">PENDING</button><button class="pill ghost" data-f="all">ALL</button></div>
+    </div>
+    <div class="reqs" id="reqs"></div>
+  </section>
+</main>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <header><h3 id="mtitle"></h3><button class="pill ghost" id="mclose">CLOSE ✕</button></header>
+    <div class="pick" id="pick"></div>
+    <footer id="mfoot">
+      <button class="pill ghost" id="mclear">EMPTY THIS SLOT</button>
+      <label class="pill solid">UPLOAD NEW<input type="file" id="mfile" accept="image/*,video/*" hidden></label>
+    </footer>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script type="module">
+/* ---------- VIVAH demo media store (inlined; same block in index.html and admin.html) ----------
+   DEMO ONLY: uploads are kept in this browser (IndexedDB), not on a server.
+   If the browser can't save (e.g. a preview copy of the page), it keeps them in memory for this visit. */
+const Store = (() => {
+  const R2 = 'https://pub-86dc5b5484314368ac5436a674b0d919.r2.dev/';
+  const SLOTS = 8, GRID_SLOTS = 6;
+  const CATEGORIES = ['Weddings', 'Pre-Wedding', 'Baby Shower', 'Films', 'Portraits', 'Events'];
+  const SAMPLES = [
+    ['Sample 01', 'Weddings',    'designs/roadster-3d-car-landing.mp4'],
+    ['Sample 02', 'Pre-Wedding', 'aaaf/living-portrait-hero.mp4'],
+    ['Sample 03', 'Films',       'aaaf/oraciteslArea.mp4'],
+    ['Sample 04', 'Baby Shower', 'aaaf/medusa-jellyfish-hero.mp4'],
+    ['Sample 05', 'Weddings',    'designs/ink-reveal-hover.mp4'],
+    ['Sample 06', 'Films',       'designs/space-voyage-video.mp4'],
+    ['Sample 07', 'Pre-Wedding', 'designs/helion-dispatch-landing.mp4'],
+    ['Sample 08', 'Baby Shower', 'designs/honey-bee-melli-landing.mp4'],
+  ].map(([title, category, path], i) => ({id:'sample-' + (i + 1), title, category, type:'video', url:R2 + path, inGallery:true, order:i}));
+
+  const EXT = {jpg:'image', jpeg:'image', png:'image', webp:'image', avif:'image', gif:'gif', mp4:'video', webm:'video', mov:'video', m4v:'video', ogv:'video'};
+  const extOf = name => (name.split(/[?#]/)[0].split('.').pop() || '').toLowerCase();
+  // works from the MIME type, or from the file name when the type is missing
+  function typeOf(file) {
+    const t = (file.type || '').toLowerCase();
+    if (t === 'image/gif') return 'gif';
+    if (t.startsWith('video/')) return 'video';
+    if (t.startsWith('image/') && !/hei[cf]/.test(t)) return 'image';
+    return EXT[extOf(file.name || '')] || null;
+  }
+
+  /* storage: IndexedDB, or memory when IndexedDB is unavailable */
+  let mem = null, dbp;
+  function db() {
+    return dbp ||= new Promise(res => {
+      try {
+        const r = indexedDB.open('vivah-demo', 1);
+        r.onupgradeneeded = () => { r.result.createObjectStore('media', {keyPath:'id'}); r.result.createObjectStore('meta'); };
+        r.onsuccess = () => res(r.result);
+        r.onerror = r.onblocked = () => res(null);
+      } catch (e) { res(null); }
+    }).then(d => { if (!d) mem = {media:new Map(), meta:new Map()}; return d; });
+  }
+  async function run(store, mode, fn, memFn) {
+    const d = await db();
+    if (!d) return memFn(mem[store]);
+    return new Promise((res, rej) => {
+      const t = d.transaction(store, mode), r = fn(t.objectStore(store));
+      t.oncomplete = () => res(r && r.result);
+      t.onerror = t.onabort = () => rej(t.error || new Error('Could not save'));
+    });
+  }
+  const allMedia = async () => (await run('media', 'readonly', s => s.getAll(), m => [...m.values()])).sort((a, b) => a.order - b.order);
+  const putMedia = it => run('media', 'readwrite', s => s.put(it), m => { m.set(it.id, it); });
+  const delMedia = id => run('media', 'readwrite', s => s.delete(id), m => { m.delete(id); });
+  const getMeta = k => run('meta', 'readonly', s => s.get(k), m => m.get(k));
+  const setMeta = (k, v) => run('meta', 'readwrite', s => s.put(v, k), m => { m.set(k, v); });
+  const clear = st => run(st, 'readwrite', s => s.clear(), m => { m.clear(); });
+  const persistent = async () => !!(await db());
+
+  async function seed(force = false) {
+    if (!force && await getMeta('seeded')) return;
+    await clear('media'); await clear('meta');
+    for (const it of SAMPLES) await putMedia(it);
+    await setMeta('featured', SAMPLES.map(x => x.id));
+    await setMeta('seeded', true);
+  }
+
+  const urls = new Map();
+  function srcOf(it) {
+    if (!it.blob) return it.url;
+    if (!urls.has(it.id)) urls.set(it.id, URL.createObjectURL(it.blob));
+    return urls.get(it.id);
+  }
+  function forgetSrc(id) { const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); } }
+
+  let ch = null;
+  try { ch = new BroadcastChannel('vivah-demo'); } catch (e) {}
+  const notify = () => { try { ch && ch.postMessage('changed'); } catch (e) {} };
+  const onChange = fn => ch && ch.addEventListener('message', fn);
+
+  const view = it => ({id:it.id, title:it.title, category:it.category, type:it.type, src:srcOf(it)});
+  async function loadSite() {
+    const fallback = {hero:SAMPLES.map(view), gallery:SAMPLES.map(view)};
+    try {
+      if (!(await persistent()) || !(await getMeta('seeded'))) return fallback;
+      const media = await allMedia(), byId = new Map(media.map(m => [m.id, m]));
+      const featured = (await getMeta('featured')) || [];
+      return {hero:featured.map(id => byId.get(id)).filter(Boolean).map(view), gallery:media.filter(m => m.inGallery).map(view)};
+    } catch (e) { return fallback; }
+  }
+
+  /* ---------- booking calendar ----------
+     calendar: {v:2, booked:{'YYYY-MM-DD': [slot, ...]}, leave:{'YYYY-MM-DD': label}}
+       slot = {label, full:true}                    — the whole day
+            | {label, from:'HH:MM', to:'HH:MM'}     — part of the day (half day)
+     requests: [{id, date, name, phone, event, note, status:'pending'|'approved'|'declined', created}]
+       the customer doesn't choose full/half day — the studio calls them and sets it when approving */
+  const DAY = {from:'07:00', to:'23:00'};          // studio hours that a "full day" covers
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const mins = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+  const hhmm = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  const t12 = t => { const n = mins(t), h = Math.floor(n / 60) % 24, m = n % 60; return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+  const slotsOf = v => !v ? [] : typeof v === 'string' ? [{label:v, full:true}] : Array.isArray(v) ? v : [v];
+  const slotText = x => x.full ? `Full day (${t12(DAY.from)} – ${t12(DAY.to)})` : `${t12(x.from)} – ${t12(x.to)}`;
+  // does from–to overlap anything already booked on that day?
+  const clashes = (v, from, to) => slotsOf(v).some(x => x.full || (mins(from) < mins(x.to) && mins(x.from) < mins(to)));
+  // free stretches of at least an hour left inside studio hours (optionally not before `after`)
+  function freeWindows(v, after) {
+    const s = slotsOf(v); if (s.some(x => x.full)) return [];
+    const busy = s.map(x => [mins(x.from), mins(x.to)]).sort((a, b) => a[0] - b[0]);
+    const out = []; let cur = Math.max(mins(DAY.from), after ? mins(after) : 0);
+    for (const [a, b] of busy) { if (a - cur >= 60) out.push([cur, a]); cur = Math.max(cur, b); }
+    if (mins(DAY.to) - cur >= 60) out.push([cur, mins(DAY.to)]);
+    return out.map(([a, b]) => ({from:hhmm(a), to:hhmm(b)}));
+  }
+  function samplePartials() {
+    const t = new Date(), at = (mo, d) => iso(new Date(t.getFullYear(), t.getMonth() + mo, d)), out = {};
+    [[0, 11, 'Haldi — Joshi', '08:00', '13:00'], [0, 18, 'Maternity shoot', '16:00', '20:00'],
+     [1, 12, 'Birthday — Sen', '10:00', '14:00'], [1, 21, 'Mehendi — Bose', '15:00', '21:00']]
+      .forEach(([mo, d, label, from, to]) => out[at(mo, d)] = [{label, from, to}]);
+    return out;
+  }
+  function sampleCalendar() {
+    const t = new Date(), at = (mo, d) => iso(new Date(t.getFullYear(), t.getMonth() + mo, d)), booked = samplePartials(), leave = {};
+    [[0, 6, 'Sharma wedding'], [0, 13, 'Mehta reception'], [0, 14, 'Mehta wedding'], [0, 20, 'Baby shower — Kapoor'],
+     [0, 27, 'Pre-wedding shoot'], [1, 3, 'Iyer wedding'], [1, 10, 'Engagement — Rao'], [1, 17, 'Gupta wedding'],
+     [1, 18, 'Gupta reception'], [1, 24, 'Baby shower — Das'], [2, 7, 'Verma wedding'], [2, 14, 'Pre-wedding shoot']]
+      .forEach(([mo, d, label]) => booked[at(mo, d)] = [{label, full:true}]);
+    [[0, 24, 'Studio holiday'], [0, 25, 'Studio holiday'], [1, 1, 'Studio holiday'], [2, 21, 'Team leave']]
+      .forEach(([mo, d, n]) => leave[at(mo, d)] = n);
+    return {v:2, booked, leave};
+  }
+  async function getCalendar() {
+    let c = await getMeta('calendar');
+    if (!c) { c = sampleCalendar(); try { await setMeta('calendar', c); } catch (e) {} }
+    const booked = {};
+    for (const [k, v] of Object.entries(c.booked || {})) { const s = slotsOf(v); if (s.length) booked[k] = s; }
+    const cal = {v:2, booked, leave:c.leave || {}};
+    if (c.v !== 2) { // demo data from before half days existed: add the half-day samples once
+      for (const [k, s] of Object.entries(samplePartials())) if (!booked[k] && !cal.leave[k]) booked[k] = s;
+      try { await setMeta('calendar', cal); } catch (e) {}
+    }
+    return cal;
+  }
+  const setCalendar = c => setMeta('calendar', c);
+  const getRequests = async () => (await getMeta('requests')) || [];
+  const setRequests = r => setMeta('requests', r);
+
+  return {SLOTS, GRID_SLOTS, CATEGORIES, typeOf, allMedia, putMedia, delMedia, getMeta, setMeta, seed, srcOf, forgetSrc, notify, onChange, loadSite, persistent,
+    iso, getCalendar, setCalendar, getRequests, setRequests, DAY, mins, t12, slotsOf, slotText, clashes, freeWindows};
+})();
+/* ---------- end store ---------- */
+const {SLOTS, GRID_SLOTS, CATEGORIES, typeOf, allMedia, putMedia, delMedia, getMeta, setMeta, seed, srcOf, forgetSrc, notify, onChange, persistent,
+  iso, getCalendar, setCalendar, getRequests, setRequests, DAY, mins, t12, slotsOf, slotText, clashes} = Store;
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+let media = [], featured = [];
+
+/* ---------- load / save ---------- */
+async function load() {
+  $('warn').hidden = await persistent();
+  await seed();
+  media = await allMedia();
+  featured = (await getMeta('featured')) || [];
+  featured = Array.from({length:SLOTS}, (_, i) => media.some(m => m.id === featured[i]) ? featured[i] : null);
+  draw();
+}
+let toastT;
+function toast(msg, ms = 1800) { $('toast').textContent = msg; $('toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('show'), ms); }
+async function saveFeatured(msg = 'Featured updated') { await setMeta('featured', featured); notify(); draw(); toast(msg); }
+async function saveItem(it, msg) { await putMedia(it); notify(); draw(); if (msg) toast(msg); }
+
+/* ---------- media element ---------- */
+function mediaEl(it, play) {
+  let el;
+  if (it.type === 'video') {
+    el = document.createElement('video');
+    Object.assign(el, {muted:true, loop:true, playsInline:true, preload:'metadata', src:srcOf(it)});
+    el.setAttribute('playsinline', '');
+    if (play) { el.autoplay = true; }
+  } else {
+    el = document.createElement('img'); el.src = srcOf(it); el.alt = ''; el.decoding = 'async'; el.loading = 'lazy';
+  }
+  return el;
+}
+// same rule as the website: portrait and square media are shown whole,
+// with a blurred copy of themselves filling both sides
+const BLUR_BELOW = 1.05;
+function framed(it, play) {
+  const box = document.createElement('div'), el = mediaEl(it, play);
+  box.className = 'mf'; box.append(el);
+  const check = (w, h) => {
+    if (!w || !h || w / h >= BLUR_BELOW) return;
+    const bg = mediaEl(it, play); bg.className = 'mbg'; bg.removeAttribute('loading');
+    box.classList.add('blurfit'); box.prepend(bg);
+    if (bg.tagName === 'VIDEO') {
+      el.addEventListener('play', () => { bg.currentTime = el.currentTime; bg.play().catch(() => {}); });
+      el.addEventListener('pause', () => bg.pause());
+    }
+    box.dispatchEvent(new CustomEvent('portrait', {bubbles:true}));
+  };
+  if (el.tagName === 'VIDEO') el.addEventListener('loadedmetadata', () => check(el.videoWidth, el.videoHeight), {once:true});
+  else if (el.complete && el.naturalWidth) queueMicrotask(() => check(el.naturalWidth, el.naturalHeight));
+  else el.addEventListener('load', () => check(el.naturalWidth, el.naturalHeight), {once:true});
+  return box;
+}
+const byId = id => media.find(m => m.id === id);
+const TYPE = {image:'PHOTO', gif:'GIF', video:'VIDEO'};
+
+/* ---------- featured slots ---------- */
+function slotEl(i) {
+  const it = byId(featured[i]), d = document.createElement('div');
+  d.className = 'slot' + (it ? '' : ' empty'); d.dataset.slot = i;
+  if (it) {
+    d.draggable = true;
+    d.append(framed(it, true));
+    d.insertAdjacentHTML('beforeend', `<span class="num">${pad(i + 1)}</span><span class="ttl"></span><button class="sw" title="Change">⇄</button><button class="x" title="Remove from featured">✕</button>`);
+    d.querySelector('.ttl').textContent = it.title;
+    d.querySelector('.x').onclick = e => { e.stopPropagation(); featured[i] = null; saveFeatured('Removed from featured'); };
+  } else d.innerHTML = `<span class="num">${pad(i + 1)}</span><span class="plus">+ ADD</span>`;
+  d.onclick = () => pickForSlot(i);
+  d.addEventListener('dragstart', e => { e.dataTransfer.setData('text/vivah-slot', i); e.dataTransfer.effectAllowed = 'move'; d.classList.add('dragging'); });
+  d.addEventListener('dragend', () => d.classList.remove('dragging'));
+  dropTarget(d, async e => {
+    const dt = e.dataTransfer;
+    if (dt.files.length) {
+      const [first, ...rest] = await addFiles(dt.files, false);
+      if (!first) return;
+      place(first.id, i);
+      for (const r of rest) { const j = featured.indexOf(null); if (j >= 0) featured[j] = r.id; }
+      saveFeatured(rest.length ? `Featured ${dt.files.length} files` : 'Uploaded to slot ' + pad(i + 1));
+    } else if (dt.types.includes('text/vivah-slot')) {
+      const from = +dt.getData('text/vivah-slot'); if (from === i) return;
+      [featured[from], featured[i]] = [featured[i], featured[from]]; saveFeatured('Swapped slots ' + pad(from + 1) + ' & ' + pad(i + 1));
+    } else if (dt.types.includes('text/vivah-id')) {
+      place(dt.getData('text/vivah-id'), i); saveFeatured('Featured in slot ' + pad(i + 1));
+    }
+  });
+  return d;
+}
+// put an item in a slot; if it was already featured elsewhere, the two swap
+function place(id, i) {
+  const was = featured.indexOf(id);
+  if (was >= 0) featured[was] = featured[i];
+  featured[i] = id;
+}
+
+/* ---------- library ---------- */
+function itemEl(it) {
+  const a = document.createElement('article'), slot = featured.indexOf(it.id);
+  const gal = media.filter(m => m.inGallery), gi = gal.indexOf(it);
+  a.className = 'item'; a.draggable = true; a.dataset.id = it.id;
+  const th = document.createElement('div'); th.className = 'thumb'; th.append(framed(it, false));
+  th.insertAdjacentHTML('beforeend', `<span class="badge">${TYPE[it.type]}</span>` +
+    (slot >= 0 ? `<span class="feat">★ ${pad(slot + 1)}</span>` : '') +
+    (gi >= 0 ? `<span class="gno">GALLERY #${pad(gi + 1)}</span>` : ''));
+  th.addEventListener('portrait', () => th.insertAdjacentHTML('beforeend', '<span class="pb" title="Portrait: shown whole with blurred sides">BLUR SIDES</span>'), {once:true});
+  const v = th.querySelector('video');
+  if (v) { a.onmouseenter = () => v.play().catch(() => {}); a.onmouseleave = () => v.pause(); }
+  const m = document.createElement('div'); m.className = 'meta';
+  m.innerHTML = `<input type="text" aria-label="Title">
+    <div class="row"><select class="sel" aria-label="Category"></select><label class="tog"><input type="checkbox"> GALLERY</label></div>
+    <div class="row"><button class="mini fb"></button><button class="mini del" title="Delete">DELETE</button></div>
+    <div class="row"><button class="mini mv" data-d="-1" title="Move earlier in the gallery">← EARLIER</button><button class="mini mv" data-d="1" title="Move later in the gallery">LATER →</button></div>`;
+  m.querySelectorAll('.mv').forEach(b => b.onclick = () => { const k = media.indexOf(it); moveTo(k, k + +b.dataset.d); });
+  const t = m.querySelector('input[type=text]'), s = m.querySelector('select'), g = m.querySelector('input[type=checkbox]'), fb = m.querySelector('.fb');
+  t.value = it.title; t.onchange = () => { it.title = t.value.trim() || 'Untitled'; saveItem(it, 'Title saved'); };
+  t.onkeydown = e => { if (e.key === 'Enter') t.blur(); };
+  for (const c of new Set([...CATEGORIES, it.category])) s.add(new Option(c, c, false, c === it.category));
+  s.onchange = () => { it.category = s.value; saveItem(it, 'Category saved'); };
+  g.checked = !!it.inGallery; g.onchange = () => { it.inGallery = g.checked; saveItem(it, g.checked ? 'Shown in gallery' : 'Hidden from gallery'); };
+  fb.textContent = slot >= 0 ? `★ SLOT ${pad(slot + 1)}` : '☆ FEATURE'; fb.classList.toggle('on', slot >= 0);
+  fb.onclick = () => pickSlotFor(it);
+  m.querySelector('.del').onclick = async () => {
+    if (!confirm(`Delete “${it.title}”? It will be removed from the library, the gallery and the featured grid.`)) return;
+    await delMedia(it.id); forgetSrc(it.id);
+    media = media.filter(x => x !== it); featured = featured.map(id => id === it.id ? null : id);
+    await saveFeatured('Deleted');
+  };
+  a.append(th, m);
+  a.addEventListener('dragstart', e => {
+    if (e.target.closest('input,select,button')) return;
+    e.dataTransfer.setData('text/vivah-id', it.id); e.dataTransfer.effectAllowed = 'copyMove'; a.classList.add('dragging');
+  });
+  a.addEventListener('dragend', () => a.classList.remove('dragging'));
+  dropTarget(a, async e => {
+    const dt = e.dataTransfer;
+    if (dt.files.length) { await addFiles(dt.files, true); return; }
+    const id = dt.getData('text/vivah-id'); if (!id || id === it.id) return;
+    // move the dragged card to this card's place
+    await moveTo(media.findIndex(x => x.id === id), media.indexOf(it));
+  });
+  return a;
+}
+async function moveTo(from, to) {
+  if (from < 0 || to < 0 || to >= media.length || from === to) return;
+  const [moved] = media.splice(from, 1); media.splice(to, 0, moved);
+  media.forEach((x, k) => x.order = k);
+  for (const x of media) await putMedia(x);
+  notify(); draw(); toast('Gallery order saved');
+}
+
+/* ---------- drag & drop helper ---------- */
+function dropTarget(el, fn) {
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('over'); });
+  el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('over'); });
+  el.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); el.classList.remove('over'); fn(e); });
+}
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => e.preventDefault());
+
+/* ---------- uploads ---------- */
+const nice = name => name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) || 'Untitled';
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+async function addFiles(files, inGallery) {
+  const list = [...files], ok = list.filter(f => typeOf(f));
+  const heic = list.some(f => /\.hei[cf]$/i.test(f.name) || /hei[cf]/i.test(f.type));
+  if (!ok.length) {
+    toast(heic ? 'iPhone HEIC photos can’t be shown in browsers — export them as JPG first' : 'Only photos (JPG, PNG, WEBP), GIFs and videos (MP4, WEBM)', 4200);
+    return [];
+  }
+  let order = media.reduce((m, x) => Math.max(m, x.order), -1);
+  const added = [];
+  try {
+    for (const f of ok) {
+      const it = {id:newId(), title:nice(f.name), category:$('defcat').value, type:typeOf(f),
+        blob:f, name:f.name, size:f.size, inGallery, order:++order, added:Date.now()};
+      await putMedia(it); media.push(it); added.push(it);
+    }
+  } catch (e) {
+    console.error(e);
+    toast('Could not save: ' + (e && e.name === 'QuotaExceededError' ? 'browser storage is full' : (e && e.message) || 'unknown error'), 5000);
+  }
+  notify(); draw();
+  if (added.length) {
+    const skipped = list.length - added.length;
+    toast(`Uploaded ${added.length} file${added.length > 1 ? 's' : ''}` + (skipped ? ` · skipped ${skipped} unsupported` : ''), skipped ? 3500 : 1800);
+  }
+  return added;
+}
+for (const input of [$('file'), $('drop').querySelector('input')]) input.onchange = async () => { await addFiles(input.files, true); input.value = ''; };
+dropTarget($('drop'), e => e.dataTransfer.files.length && addFiles(e.dataTransfer.files, true));
+CATEGORIES.forEach(c => $('defcat').add(new Option(c, c)));
+
+/* ---------- picker modal ---------- */
+let modalSlot = -1;
+function openModal(title, slotMode) {
+  $('mtitle').textContent = title; $('pick').innerHTML = ''; $('pick').classList.toggle('slots', slotMode);
+  $('mfoot').style.display = slotMode ? 'none' : '';
+  $('modal').classList.add('open');
+}
+const closeModal = () => { $('modal').classList.remove('open'); $('pick').innerHTML = ''; };
+$('mclose').onclick = closeModal;
+$('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
+addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+function pickForSlot(i) {
+  modalSlot = i;
+  openModal(`Choose what goes in slot ${pad(i + 1)}${i < GRID_SLOTS ? '' : ' (ribbon only)'}`, false);
+  $('mclear').style.display = featured[i] ? '' : 'none';
+  if (!media.length) $('pick').innerHTML = '<p class="empty-lib">Your library is empty — upload something.</p>';
+  for (const it of media) {
+    const b = document.createElement('button'), th = document.createElement('div');
+    th.className = 'thumb'; th.append(framed(it, false));
+    const s = featured.indexOf(it.id);
+    if (s >= 0) th.insertAdjacentHTML('beforeend', `<span class="feat">★ ${pad(s + 1)}</span>`);
+    b.append(th); b.insertAdjacentHTML('beforeend', '<span class="pt"></span>'); b.querySelector('.pt').textContent = it.title;
+    b.onclick = () => { place(it.id, i); closeModal(); saveFeatured('Featured in slot ' + pad(i + 1)); };
+    $('pick').append(b);
+  }
+}
+$('mclear').onclick = () => { featured[modalSlot] = null; closeModal(); saveFeatured('Slot emptied'); };
+window.addEventListener('unhandledrejection', e => toast('Something went wrong: ' + ((e.reason && e.reason.message) || e.reason), 5000));
+$('mfile').onchange = async () => {
+  const [it] = await addFiles($('mfile').files, false); $('mfile').value = '';
+  if (it) { place(it.id, modalSlot); closeModal(); saveFeatured('Uploaded to slot ' + pad(modalSlot + 1)); }
+};
+
+function pickSlotFor(it) {
+  openModal(`Feature “${it.title}” in which slot?`, true);
+  featured.forEach((id, i) => {
+    const b = document.createElement('button'), th = document.createElement('div'), cur = byId(id);
+    th.className = 'thumb';
+    if (cur) th.append(framed(cur, false));
+    th.insertAdjacentHTML('beforeend', `<span class="badge">${pad(i + 1)}${i < GRID_SLOTS ? ' · GRID' : ' · RIBBON'}</span>`);
+    b.append(th); b.insertAdjacentHTML('beforeend', '<span class="pt"></span>');
+    b.querySelector('.pt').textContent = cur ? (cur.id === it.id ? 'Here now' : 'Replace ' + cur.title) : 'Empty';
+    b.onclick = () => { place(it.id, i); closeModal(); saveFeatured('Featured in slot ' + pad(i + 1)); };
+    $('pick').append(b);
+  });
+  if (featured.includes(it.id)) {
+    $('mfoot').style.display = ''; $('mclear').style.display = ''; $('mfoot').querySelector('label').style.display = 'none';
+    modalSlot = featured.indexOf(it.id);
+  }
+}
+$('modal').addEventListener('transitionend', () => { if (!$('modal').classList.contains('open')) $('mfoot').querySelector('label').style.display = ''; });
+
+/* ---------- reset ---------- */
+$('reset').onclick = async () => {
+  if (!confirm('Reset the demo? This deletes everything uploaded here, all booking requests and calendar changes, and brings back the samples.')) return;
+  media.forEach(m => forgetSrc(m.id)); await seed(true); await load(); await loadBookings(); notify(); toast('Demo reset');
+};
+
+/* ---------- draw ---------- */
+function draw() {
+  $('fgrid').replaceChildren(...Array.from({length:GRID_SLOTS}, (_, i) => slotEl(i)));
+  $('rgrid').replaceChildren(...Array.from({length:SLOTS - GRID_SLOTS}, (_, i) => slotEl(GRID_SLOTS + i)));
+  $('lib').replaceChildren(...(media.length ? media.map(itemEl) : []));
+  if (!media.length) $('lib').innerHTML = '<p class="empty-lib">Nothing here yet — drop your first photos or films above.</p>';
+  $('count').textContent = `· ${pad(media.length)} ITEMS · ${pad(media.filter(m => m.inGallery).length)} IN GALLERY`;
+  navigator.storage?.estimate?.().then(e => { $('usage').textContent = `STORAGE USED IN THIS BROWSER: ${(e.usage / 1048576).toFixed(1)} MB`; });
+}
+/* ---------- bookings: calendar + requests ---------- */
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+const parseISO = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const longDate = d => d.toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short', year:'numeric'});
+const tday = new Date(); tday.setHours(0, 0, 0, 0);
+let calData = {booked:{}, leave:{}}, reqs = [], bkView = new Date(tday.getFullYear(), tday.getMonth(), 1), bkSel = null, rqFilter = 'pending';
+const bkSlots = k => slotsOf(calData.booked[k]);
+const bkState = k => { const s = bkSlots(k); return s.some(x => x.full) ? 'booked' : s.length ? 'part' : calData.leave[k] ? 'leave' : 'free'; };
+const isPast = k => parseISO(k) < tday;
+const HOURS = []; for (let n = mins(DAY.from); n <= mins(DAY.to); n += 30) HOURS.push(`${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`);
+// what's already on a request's date (customers don't pick hours — the studio does when approving)
+const dayNote = k => calData.leave[k] ? 'STUDIO LEAVE ON THIS DATE' : bkSlots(k).some(x => x.full) ? 'DATE ALREADY BOOKED (FULL DAY)'
+  : bkSlots(k).length ? 'PART BOOKED: ' + bkSlots(k).map(slotText).join(', ').toUpperCase() : '';
+const reqWhen = r => r.status === 'approved' && r.cover ? (r.cover === 'half' ? `HALF DAY · ${t12(r.from)} – ${t12(r.to)}` : 'FULL DAY') : 'TIMING: CONFIRM ON CALL';
+
+async function loadBookings() { calData = await getCalendar(); reqs = await getRequests(); drawBk(); }
+async function saveCal(msg) { await setCalendar(calData); notify(); drawBk(); toast(msg); }
+async function saveReqs(msg) { await setRequests(reqs); notify(); drawBk(); toast(msg); }
+
+function drawBk() {
+  const y = bkView.getFullYear(), m = bkView.getMonth(), lead = (new Date(y, m, 1).getDay() + 6) % 7;
+  $('bkM').innerHTML = `${MONTHS[m]} <em>${y}</em>`;
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(y, m, 1 - lead + i), k = iso(d), inM = d.getMonth() === m, b = document.createElement('button');
+    const waiting = reqs.filter(r => r.date === k && r.status === 'pending').length;
+    b.className = 'bd ' + (inM ? bkState(k) : 'out') + (d < tday ? ' past' : '') + (+d === +tday ? ' today' : '') + (bkSel === k ? ' picked' : '');
+    b.innerHTML = d.getDate() + (inM && waiting ? `<span class="rq">${waiting}</span>` : '');
+    b.title = bkSlots(k).map(x => `${x.label} · ${slotText(x)}`).join('\n') || calData.leave[k] || '';
+    if (inM) b.onclick = () => { bkSel = k; drawBk(); }; else b.tabIndex = -1;
+    cells.push(b);
+  }
+  $('bkGrid').replaceChildren(...cells);
+  drawEditor(); drawReqs();
+  const n = reqs.filter(r => r.status === 'pending').length;
+  $('bkcount').textContent = n ? `· ${pad(n)} WAITING` : '';
+}
+function drawEditor() {
+  const ed = $('bkEd');
+  if (!bkSel) { ed.innerHTML = '<p class="kick">SELECT A DATE</p><h3>Pick a day on the calendar to book it (full or half day), mark studio leave, or free it up.</h3>'; return; }
+  const k = bkSel, slots = bkSlots(k), st = bkState(k);
+  const list = slots.length ? `<div class="bslots">${slots.map((x, i) => `<div class="bslot"><span><b>${escH(x.label)}</b>${slotText(x)}</span><button class="mini del" data-i="${i}" ${isPast(k) ? 'disabled' : ''}>REMOVE</button></div>`).join('')}</div>`
+    : calData.leave[k] ? `<p class="note">Studio leave: ${escH(calData.leave[k])}</p>` : '';
+  if (isPast(k)) {
+    ed.innerHTML = `<p class="kick">PAST DATE</p><h3>${longDate(parseISO(k))}</h3>${list}<p class="note">This date has passed, so it can't be booked or changed.</p>`;
+    return;
+  }
+  const waiting = reqs.filter(r => r.date === k && r.status === 'pending');
+  const hourOpts = sel => HOURS.map(h => `<option value="${h}"${h === sel ? ' selected' : ''}>${t12(h)}</option>`).join('');
+  ed.innerHTML = `<p class="kick">EDIT DATE</p><h3>${longDate(parseISO(k))}</h3>${list}
+    <div class="seg"><button data-s="free">FREE</button><button data-s="booked">BOOK</button><button data-s="leave">LEAVE</button></div>
+    <div class="seg two" id="bkCov"><button data-c="full">FULL DAY</button><button data-c="half">HALF DAY</button></div>
+    <div class="f2" id="bkTimes"><label class="fld"><span>FROM</span><select id="bkFrom">${hourOpts('09:00')}</select></label><label class="fld"><span>TO</span><select id="bkTo">${hourOpts('13:00')}</select></label></div>
+    <label class="fld"><span id="lblName">CLIENT / EVENT</span><input id="bkLabel" maxlength="80"></label>
+    <button class="pill solid" id="bkSave">SAVE DATE</button>
+    ${waiting.length ? `<p class="note" style="margin-top:14px">${waiting.length} request${waiting.length > 1 ? 's' : ''} waiting for this date — see below.</p>` : ''}`;
+  ed.querySelectorAll(".bslot .del").forEach(b => b.onclick = () => {
+    const s = bkSlots(k).filter((_, i) => i !== +b.dataset.i);
+    if (s.length) calData.booked[k] = s; else delete calData.booked[k];
+    saveCal('Booking removed');
+  });
+  let pickSt = st === 'part' ? 'booked' : st, cov = st === 'part' ? 'half' : 'full';
+  const segs = ed.querySelectorAll('.seg:not(.two) button'), covs = ed.querySelectorAll('#bkCov button');
+  const mark = () => {
+    segs.forEach(b => b.classList.toggle('on', b.dataset.s === pickSt));
+    covs.forEach(b => b.classList.toggle('on', b.dataset.c === cov));
+    $('bkCov').hidden = pickSt !== 'booked'; $('bkTimes').hidden = pickSt !== 'booked' || cov !== 'half';
+    $('lblName').textContent = pickSt === 'leave' ? 'REASON' : 'CLIENT / EVENT';
+    $('bkLabel').placeholder = pickSt === 'leave' ? 'e.g. Studio holiday' : 'e.g. Sharma wedding';
+    $('bkLabel').disabled = pickSt === 'free';
+    $('bkSave').textContent = pickSt === 'booked' && cov === 'half' && slots.length && !slots.some(x => x.full) ? 'ADD THIS SLOT' : 'SAVE DATE';
+  };
+  segs.forEach(b => b.onclick = () => { pickSt = b.dataset.s; mark(); });
+  covs.forEach(b => b.onclick = () => { cov = b.dataset.c; mark(); });
+  $('bkLabel').value = st === 'leave' ? calData.leave[k] : slots.length === 1 ? slots[0].label : '';
+  mark();
+  $('bkSave').onclick = () => {
+    const txt = $('bkLabel').value.trim();
+    if (pickSt === 'free') { delete calData.booked[k]; delete calData.leave[k]; return saveCal('Date is free again'); }
+    if (pickSt === 'leave') { delete calData.booked[k]; calData.leave[k] = txt || 'Studio leave'; return saveCal('Marked as studio leave'); }
+    delete calData.leave[k];
+    if (cov === 'full') { calData.booked[k] = [{label:txt || 'Booked', full:true}]; return saveCal('Full day booked — shows red on the website'); }
+    const from = $('bkFrom').value, to = $('bkTo').value;
+    if (mins(to) <= mins(from)) return toast('The end time must be after the start time');
+    const keep = bkSlots(k).filter(x => !x.full); // a half day replaces a full-day booking
+    if (clashes(keep, from, to)) return toast('Those hours overlap a booking already on this date');
+    calData.booked[k] = [...keep, {label:txt || 'Booked', from, to}].sort((a, b) => mins(a.from) - mins(b.from));
+    saveCal(`Booked ${t12(from)} – ${t12(to)} — rest of the day stays open`);
+  };
+}
+let approving = null; // id of the request whose approve panel is open
+function drawReqs() {
+  const list = reqs.filter(r => rqFilter === 'all' || r.status === 'pending').sort((a, b) => a.date.localeCompare(b.date));
+  $('rqTabs').querySelectorAll('button').forEach(b => b.className = 'pill ' + (b.dataset.f === rqFilter ? 'solid' : 'ghost'));
+  if (!list.length) { $('reqs').innerHTML = `<p class="empty-lib">${rqFilter === 'pending' ? 'No requests waiting. Requests sent from the website’s calendar appear here.' : 'No requests yet.'}</p>`; return; }
+  const hourOpts = sel => HOURS.map(h => `<option value="${h}"${h === sel ? ' selected' : ''}>${t12(h)}</option>`).join('');
+  $('reqs').replaceChildren(...list.map(r => {
+    const c = document.createElement('article'), past = isPast(r.date), note = r.status === 'pending' ? dayNote(r.date) : '';
+    c.className = 'rq-card ' + r.status;
+    c.innerHTML = `<span class="st">${r.status.toUpperCase()}${past && r.status === 'pending' ? ' · DATE HAS PASSED' : ''}</span>
+      <span class="dt">${longDate(parseISO(r.date)).toUpperCase()}</span>
+      <span class="cv">${reqWhen(r)}</span>
+      ${note ? `<span class="dn">${escH(note)}</span>` : ''}
+      <h4>${escH(r.name)} — ${escH(r.event)}</h4>
+      <p><b><a href="tel:${escH(r.phone.replace(/[^\d+]/g, ''))}">${escH(r.phone)}</a></b>${r.note ? '<br>“' + escH(r.note) + '”' : ''}</p>
+      <div class="row">${r.status === 'pending' && !past ? '<button class="mini ok">APPROVE…</button>' : ''}${r.status === 'pending' ? '<button class="mini no">DECLINE</button>' : ''}<button class="mini del">DELETE</button></div>`;
+    const ok = c.querySelector('.ok'), no = c.querySelector('.no');
+    if (ok && approving === r.id) {
+      // after the phone call: the studio sets full day or half day + hours
+      const slots = bkSlots(r.date), partly = slots.length && !slots.some(x => x.full);
+      const box = document.createElement('div');
+      box.className = 'apv';
+      box.innerHTML = `<p class="kick">AFTER THE CALL — HOW LONG IS THE BOOKING?</p>
+        <div class="seg two"><button data-c="full">FULL DAY</button><button data-c="half">HALF DAY</button></div>
+        <div class="f2"><label class="fld"><span>FROM</span><select class="af">${hourOpts('09:00')}</select></label><label class="fld"><span>TO</span><select class="at">${hourOpts('13:00')}</select></label></div>
+        <div class="row"><button class="mini ok go">CONFIRM BOOKING</button><button class="mini cancel">CANCEL</button></div>`;
+      c.querySelector('.row').replaceWith(box);
+      let cov = partly ? 'half' : 'full';
+      const segs = box.querySelectorAll('.seg button'), times = box.querySelector('.f2');
+      const mark = () => { segs.forEach(b => b.classList.toggle('on', b.dataset.c === cov)); times.hidden = cov !== 'half'; };
+      segs.forEach(b => b.onclick = () => { cov = b.dataset.c; mark(); }); mark();
+      box.querySelector('.cancel').onclick = () => { approving = null; drawReqs(); };
+      box.querySelector('.go').onclick = () => {
+        const label = `${r.event} — ${r.name}`, from = box.querySelector('.af').value, to = box.querySelector('.at').value;
+        if (cov === 'half' && mins(to) <= mins(from)) return toast('The end time must be after the start time');
+        const keep = bkSlots(r.date).filter(x => !x.full);
+        const clash = !!calData.leave[r.date] || (cov === 'half' ? clashes(calData.booked[r.date], from, to) : bkSlots(r.date).length > 0);
+        if (clash && !confirm('These hours are already booked or the studio is on leave. Approve anyway and replace what is on the calendar for this date?')) return;
+        delete calData.leave[r.date];
+        if (cov === 'half') calData.booked[r.date] = [...(clash ? [] : keep), {label, from, to}].sort((a, b) => mins(a.from) - mins(b.from));
+        else calData.booked[r.date] = [{label, full:true}];
+        Object.assign(r, {status:'approved', cover:cov}, cov === 'half' ? {from, to} : {});
+        approving = null;
+        setCalendar(calData).then(() => saveReqs(cov === 'half' ? `Approved — ${t12(from)} – ${t12(to)} booked` : 'Approved — full day booked'));
+      };
+    } else if (ok) ok.onclick = () => { approving = r.id; drawReqs(); };
+    if (no) no.onclick = () => { r.status = 'declined'; saveReqs('Request declined'); };
+    const del = c.querySelector('.del');
+    if (del) del.onclick = () => { if (confirm(`Delete the request from ${r.name}?`)) { reqs = reqs.filter(x => x !== r); saveReqs('Request deleted'); } };
+    c.onclick = e => { if (!e.target.closest('button, select, a')) { bkSel = r.date; const d = parseISO(r.date); bkView = new Date(d.getFullYear(), d.getMonth(), 1); drawBk(); } };
+    return c;
+  }));
+}
+$('bkPrev').onclick = () => { bkView = new Date(bkView.getFullYear(), bkView.getMonth() - 1, 1); drawBk(); };
+$('bkNext').onclick = () => { bkView = new Date(bkView.getFullYear(), bkView.getMonth() + 1, 1); drawBk(); };
+$('rqTabs').querySelectorAll('button').forEach(b => b.onclick = () => { rqFilter = b.dataset.f; drawReqs(); });
+loadBookings();
+
+onChange(() => { load(); loadBookings(); }); // another tab (website or manager) changed something
+navigator.storage?.persist?.();
+load();
+</script>
+</body>
+</html>
