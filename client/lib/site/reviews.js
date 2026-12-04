@@ -25,18 +25,38 @@ function cardHTML(r, i) {
   </figure>`;
 }
 
-export function startReviews({reviews, googleId, gsap:G, ScrollTrigger, signal}) {
+export function startReviews({reviews, googleId, gsap, ScrollTrigger, signal}) {
+  let list = reviews || [], part = null, ac = null;
+  const mount = (fresh = false) => {
+    ac = new AbortController();
+    part = startList({reviews:list, gsap, ScrollTrigger, signal:ac.signal, fresh});
+  };
+  // a verified review shows up at once: rebuild the cards with it first
+  const form = startReviewForm({G:gsap, signal, googleId, onPosted:r => {
+    if (signal.aborted) return;
+    part.destroy(); ac.abort();
+    list = [r, ...list.filter(x => x.id !== r.id)];
+    mount(true);
+  }});
+  mount();
+  signal.addEventListener('abort', () => ac.abort(), {once:true});
+  return {destroy() { form.destroy(); part.destroy(); ac.abort(); }};
+}
+
+// fresh: rebuilt after a visitor's review — the headline is already in, only the new card arrives
+function startList({reviews, gsap:G, ScrollTrigger, signal, fresh = false}) {
   const on = (t, ev, fn, o = {}) => t.addEventListener(ev, fn, {...o, signal});
   const sec = $('reviews'), host = $('rvRows'), head = sec.querySelector('.rv-head'), ctrl = sec.querySelector('.rv-ctrl');
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(hover: none)').matches;
-  const form = startReviewForm({G, signal, googleId});
   const list = reviews || [], n = list.length;
   if (!n) {
     // nothing to show yet: only the form, so the first families can write
     head.hidden = host.hidden = ctrl.hidden = true;
     sec.classList.add('rv-empty');
-    return form;
+    return {destroy() {}};
   }
+  head.hidden = host.hidden = false;
+  sec.classList.remove('rv-empty');
 
   /* ---------- rating summary ---------- */
   const avg = list.reduce((s, r) => s + r.rating, 0) / n;
@@ -220,7 +240,11 @@ export function startReviews({reviews, googleId, gsap:G, ScrollTrigger, signal})
     $('rvNum').textContent = (avg * p).toFixed(1);
     $('rvFill').style.width = `${avg / 5 * 100 * p}%`;
   };
-  if (G && ScrollTrigger && !still) {
+  if (fresh) {
+    showScore(1);
+    const card = host.querySelector('.rv-card');
+    if (G && card && !still) tweens.push(G.from(card, {y:40, opacity:0, scale:.94, duration:1, delay:.2, ease:'power3.out', clearProps:'transform,opacity'}));
+  } else if (G && ScrollTrigger && !still) {
     showScore(0);
     const st = {trigger:'#reviews', start:'top 75%', once:true}, cards = {trigger:'#rvRows', start:'top 85%', once:true};
     tweens.push(
@@ -236,15 +260,17 @@ export function startReviews({reviews, googleId, gsap:G, ScrollTrigger, signal})
   } else showScore(1);
 
   return {destroy() {
-    form.destroy(); io.disconnect(); cancelAnimationFrame(raf); clearTimeout(rt);
-    tweens.forEach(t => { t.scrollTrigger && t.scrollTrigger.kill(); t.kill(); });
+    io.disconnect(); cancelAnimationFrame(raf); clearTimeout(rt);
+    // finish any reveal first, so a rebuild never starts from a half-faded headline
+    tweens.forEach(t => { t.scrollTrigger && t.scrollTrigger.kill(); t.progress(1).kill(); });
     host.replaceChildren();
   }};
 }
 
 /* =====================================================================
    REVIEW FORM — a customer rates their day and writes a few words.
-   It goes to the media manager to be approved before it is shown.
+   Signed in with Google, it shows on the website straight away; the studio
+   can still hide or delete it from the media manager.
    ===================================================================== */
 const RATE_WORDS = ['', 'NOT FOR US', 'IT WAS OKAY', 'GOOD', 'LOVED IT', 'UNFORGETTABLE'];
 
@@ -265,7 +291,7 @@ function takeGoogleReturn() {
   return {token:q.get('access_token'), exp:Date.now() + (Number(q.get('expires_in')) || 3600) * 1000};
 }
 
-function startReviewForm({G, signal, googleId}) {
+function startReviewForm({G, signal, googleId, onPosted}) {
   const on = (t, ev, fn) => t.addEventListener(ev, fn, {signal});
   const panel = $('rvPanel'), f = $('rvForm'), rate = $('rvRate'), pick = $('rvPick'), word = $('rvRateT');
   const stars = [...pick.querySelectorAll('button')], glyphs = stars.map(b => b.querySelector('.s'));
@@ -475,7 +501,8 @@ function startReviewForm({G, signal, googleId}) {
     if (v.text.length < 10) { err('Please write a few words about your day.'); return; }
     if (!cred) { signOut('Please sign in with Google first.'); return; }
     const btn = f.querySelector('.cp-send'); btn.disabled = true; btn.textContent = 'SENDING…';
-    try { await api('/reviews', {method:'POST', body:{name:v.name, event:v.event, text:v.text, rating, website:v.website, accessToken:cred}}); }
+    let sent;
+    try { sent = await api('/reviews', {method:'POST', body:{name:v.name, event:v.event, text:v.text, rating, website:v.website, accessToken:cred}}); }
     catch (x) {
       btn.disabled = false; btn.innerHTML = 'TRY AGAIN &nbsp;→';
       // the sign-in ran out (Google's tokens last an hour): sign in again, the review stays filled in
@@ -486,7 +513,12 @@ function startReviewForm({G, signal, googleId}) {
     panel.insertAdjacentHTML('beforeend', `<div class="cp-ok"><svg viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25"/><path d="M16 28l7.5 7.5L39 20"/></svg>
       <span class="tag rv-tag">${'★'.repeat(rating)} REVIEW SENT</span>
       <h3 class="cp-date">Thank you,<br>${esc(v.name.split(' ')[0])}.</h3>
-      <p class="cp-txt">Your words mean the world to us. The studio will read your review and it will appear here soon.</p></div>`);
+      <p class="cp-txt">Your words mean the world to us. Your review is now live on this page.</p></div>`);
+    // put the new card on the page, then glide up to it
+    if (sent && sent.review && onPosted) {
+      onPosted(sent.review);
+      setTimeout(() => { if (!signal.aborted) $('rvRows').scrollIntoView({behavior:'smooth', block:'center'}); }, 1600);
+    }
     if (G) {
       const paths = panel.querySelectorAll('.cp-ok circle, .cp-ok path');
       paths.forEach(el => { const L = el.getTotalLength(); el.style.strokeDasharray = L; el.style.strokeDashoffset = L; });

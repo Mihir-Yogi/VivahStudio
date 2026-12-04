@@ -54,7 +54,10 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     return cal;
   }
   // customer reviews: only real ones (demo reviews from an earlier version are dropped)
-  const getReviews = async () => ((await store.getMeta('reviews')) || []).filter(r => !r.sample);
+  // a review from a verified Google account goes live at once; the studio can still hide or delete it.
+  // (reviews sent while approval was needed are published the same way)
+  const getReviews = async () => ((await store.getMeta('reviews')) || []).filter(r => !r.sample)
+    .map(r => r.pending && r.google ? (({pending, ...x}) => ({...x, show:true, fresh:true}))(r) : r);
   async function getFeatured(media) {
     const f = (await store.getMeta('featured')) || [];
     const ids = new Set((media || await store.listMedia()).map(m => m.id));
@@ -110,7 +113,7 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     hits.push(now); recent.set(key, hits); return false;
   };
 
-  // a customer writes a review; it waits for the studio's approval before it is shown
+  // a customer writes a review; signed in with Google, it shows on the website straight away
   api.post('/reviews', h(async (req, res) => {
     const b = req.body || {}, name = str(b.name, 80), event = str(b.event, 60), text = str(b.text, 600), rating = Math.round(+b.rating);
     if (str(b.website, 200)) return res.status(201).json({ok:true}); // honeypot field: bots fill it, people never see it
@@ -124,10 +127,10 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     const reviews = await getReviews();
     // one review per Google account
     if (reviews.some(r => r.google && r.google.sub === who.sub)) return bad(res, 'You have already shared a review with this Google account — thank you!', 409);
-    const r = {id:newId(), name, event:EVENTS.includes(event) ? event : '', rating, text, show:false, pending:true, created:Date.now(), google:who};
+    const r = {id:newId(), name, event:EVENTS.includes(event) ? event : '', rating, text, show:true, fresh:true, created:Date.now(), google:who};
     await store.setMeta('reviews', [r, ...reviews]);
     changed(req, 'reviews');
-    res.status(201).json({ok:true});
+    res.status(201).json({ok:true, review:publicReview(r)});
   }));
   api.post('/requests', h(async (req, res) => {
     const now = Date.now(), ip = req.ip || '', hits = (recent.get(ip) || []).filter(t => now - t < 10 * 60e3);
@@ -290,7 +293,7 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     const stored = new Map((await getReviews()).map(r => [r.id, r]));
     const reviews = list.map(r => ({id:str(r.id, 64) || newId(), name:str(r.name, 80), event:str(r.event, 60), rating:Math.min(5, Math.max(1, Math.round(+r.rating) || 5)),
       text:str(r.text, 600), show:r.show !== false, ...(r.pending && r.show === false ? {pending:true} : {}),
-      ...(r.created ? {created:+r.created || 0} : {}),
+      ...(r.fresh ? {fresh:true} : {}), ...(r.created ? {created:+r.created || 0} : {}),
       ...(stored.get(r.id)?.google ? {google:stored.get(r.id).google} : {})})).filter(r => r.name && r.text);
     // keep reviews customers sent after the manager loaded its list (it didn't know them yet)
     const known = new Set(Array.isArray(req.body.known) ? req.body.known : reviews.map(r => r.id));

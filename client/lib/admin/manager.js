@@ -467,20 +467,23 @@ export function startManager() {
   }
   function drawReviews() {
     const shown = reviews.filter(r => r.show).length;
-    const waiting = reviews.filter(r => r.pending).length;
+    const waiting = reviews.filter(r => r.pending || r.fresh).length;
     $('rvcount').textContent = `· ${pad(reviews.length)} REVIEWS · ${pad(shown)} ON THE WEBSITE` + (waiting ? ` · ${pad(waiting)} NEW` : '');
     if (!reviews.length) { $('rvList').innerHTML = '<p class="empty-lib">No reviews yet — add your first one above.</p>'; return; }
     $('rvList').replaceChildren(...reviews.map((r, i) => {
       const c = document.createElement('article');
-      c.className = 'rv-ad' + (r.pending ? ' pending' : r.show ? '' : ' off');
-      c.innerHTML = `${r.pending ? `<span class="smp new">NEW FROM THE WEBSITE${r.created ? ' · ' + new Date(r.created).toLocaleDateString('en-IN', {day:'numeric', month:'short'}).toUpperCase() : ''} — WAITING FOR YOUR OK</span>` : ''}
+      const when = r.created ? ' · ' + new Date(r.created).toLocaleDateString('en-IN', {day:'numeric', month:'short'}).toUpperCase() : '';
+      c.className = 'rv-ad' + (r.pending || r.fresh ? ' pending' : r.show ? '' : ' off');
+      c.innerHTML = `${r.pending ? `<span class="smp new">NEW FROM THE WEBSITE${when} — WAITING FOR YOUR OK</span>` : ''}
+        ${r.fresh ? `<span class="smp new">NEW ON THE WEBSITE${when} — ALREADY LIVE. NOT RIGHT? HIDE OR DELETE IT</span>` : ''}
         ${r.google ? `<span class="smp g" title="Only you see this email; the website just shows “verified”">✓ GOOGLE VERIFIED · ${escH(r.google.email)}</span>` : ''}
         <textarea maxlength="600" aria-label="Review text"></textarea>
         <div class="row"><input type="text" class="nm" maxlength="80" aria-label="Client name"><input type="text" class="ev" maxlength="60" aria-label="Celebration"></div>
         <div class="row"><select class="sel" aria-label="Stars">${[5, 4, 3, 2, 1].map(n => `<option value="${n}"${n === r.rating ? ' selected' : ''}>${'★'.repeat(n)}</option>`).join('')}</select>
           <label class="tog"><input type="checkbox"${r.show ? ' checked' : ''}> ON WEBSITE</label></div>
         ${r.pending ? '<div class="row"><button class="mini ok apr">APPROVE — SHOW ON WEBSITE</button></div>' : ''}
-        <div class="row"><button class="mini mv" data-d="-1">← EARLIER</button><button class="mini mv" data-d="1">LATER →</button><button class="mini del">DELETE</button></div>`;
+        ${r.fresh ? '<div class="row"><button class="mini ok seen">✓ LOOKS GOOD</button></div>' : ''}
+        <div class="row"><button class="mini mv" data-d="-1">← EARLIER</button><button class="mini mv" data-d="1">LATER →</button><button class="mini del">DELETE REVIEW</button></div>`;
       const [ta, nm, ev] = [c.querySelector('textarea'), c.querySelector('.nm'), c.querySelector('.ev')];
       ta.value = r.text; nm.value = r.name; ev.value = r.event;
       // editing a sample makes it the studio's own review
@@ -488,14 +491,21 @@ export function startManager() {
       ta.onchange = () => edit('text', ta.value.trim(), 'Review saved');
       nm.onchange = () => edit('name', nm.value.trim(), 'Name saved');
       ev.onchange = () => { r.event = ev.value.trim(); delete r.sample; saveReviews('Saved'); };
+      const seen = c.querySelector('.seen'); if (seen) seen.onclick = () => { delete r.fresh; saveReviews('Marked as seen'); };
       const apr = c.querySelector('.apr'); if (apr) apr.onclick = () => { r.show = true; delete r.pending; saveReviews('Approved — now on the website'); };
       c.querySelector('select').onchange = e => { r.rating = +e.target.value; saveReviews('Stars saved'); };
-      c.querySelector('input[type=checkbox]').onchange = e => { r.show = e.target.checked; if (r.show) delete r.pending; saveReviews(r.show ? 'Shown on the website' : 'Hidden from the website'); };
+      c.querySelector('input[type=checkbox]').onchange = e => { r.show = e.target.checked; delete r.fresh; if (r.show) delete r.pending; saveReviews(r.show ? 'Shown on the website' : 'Hidden from the website'); };
       c.querySelectorAll('.mv').forEach(b => b.onclick = () => {
         const j = i + +b.dataset.d; if (j < 0 || j >= reviews.length) return;
         [reviews[i], reviews[j]] = [reviews[j], reviews[i]]; saveReviews('Order saved');
       });
-      c.querySelector('.del').onclick = () => { if (confirm(`Delete the review from ${r.name}?`)) { reviews.splice(i, 1); saveReviews('Review deleted'); } };
+      // deleting is for good; a Google-verified customer can then write a fresh review if they want to
+      c.querySelector('.del').onclick = () => {
+        if (!confirm(`Delete the review from ${r.name} for good?
+
+It disappears from the website straight away and can't be brought back.${r.google ? ' They can write a new one with the same Google account.' : ''}`)) return;
+        reviews.splice(i, 1); saveReviews('Review deleted — gone from the website');
+      };
       return c;
     }));
   }

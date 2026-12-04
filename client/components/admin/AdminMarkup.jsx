@@ -70,7 +70,7 @@ export default function AdminMarkup() {
         <section className="sec" id="reviewsAdmin">
           <div className="sec-head">
             <div><p className="kick">04 — REVIEWS <span id="rvcount" /></p><h2>Happy customers</h2></div>
-            <p className="note">Shown under the website&apos;s gallery, in this order. The layout adapts: one review gets a large spotlight card, a few sit side by side, and many drift past in rows. With none, only the review form shows. Customers must <b>sign in with Google</b> to write a review (one per account); their reviews wait here for <b>your approval</b>, marked with the verified email only you can see. You can also add reviews your clients sent you another way (ask their permission first).</p>
+            <p className="note">Shown under the website&apos;s gallery, in this order. The layout adapts: one review gets a large spotlight card, a few sit side by side, and many drift past in rows. With none, only the review form shows. Customers must <b>sign in with Google</b> to write a review (one per account), and it shows on the website <b>straight away</b>. New ones are marked here in green with the verified email only you can see — untick <b>On website</b> to hide one, or <b>Delete review</b> to remove it for good. You can also add reviews your clients sent you another way (ask their permission first).</p>
           </div>
           <form className="rv-new" id="rvNew">
             <label className="fld"><span>CLIENT NAME</span><input name="name" maxLength={80} required placeholder="e.g. Ananya & Rohan" /></label>

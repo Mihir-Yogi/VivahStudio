@@ -51,7 +51,7 @@ export default function SiteRuntime({site, booking}) {
         [...p.querySelectorAll('input:not([name=website]), select, textarea')].some(x => x.value));
     };
     const stop = onChange(m => {
-      if (m.scope === 'reviews') return;                       // a new review waits for approval: nothing to show yet
+      if (m.scope === 'reviews') return;                       // a visitor's new review: don't reload the page under anyone reading
       if (m.scope === 'bookings' ? busyBooking() : busyReview()) return;
       location.reload();
     });
