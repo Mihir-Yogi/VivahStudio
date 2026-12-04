@@ -1,9 +1,9 @@
 'use client';
 import {useEffect} from 'react';
-import {startManager} from '@/lib/admin/manager';
+import {startAdmin} from '@/lib/admin/shell';
 
-// runs the media manager once the page is in the browser
+// runs the studio admin (sign-in, tabs, and the work inside them) once the page is in the browser
 export default function AdminRuntime() {
-  useEffect(() => startManager(), []);
+  useEffect(() => startAdmin(), []);
   return null;
 }

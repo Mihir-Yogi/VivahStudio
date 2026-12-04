@@ -1,7 +1,7 @@
 import './admin.css';
 
-export const metadata = {title: 'Vivah Media Manager', robots: {index: false, follow: false}};
-export const viewport = {width: 'device-width', initialScale: 1};
+export const metadata = {title: 'VIVAH Studio Admin', robots: {index: false, follow: false}};
+export const viewport = {width: 'device-width', initialScale: 1, themeColor: '#0a0a0b'};
 
 export default function AdminLayout({children}) {
   return (

@@ -5,10 +5,25 @@
 export const CLIENT_ID = typeof crypto !== 'undefined' && crypto.randomUUID
   ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
 
-const KEY = 'vivah-admin-key';
-const adminKey = () => { try { return sessionStorage.getItem(KEY) || ''; } catch { return ''; } };
-// headers for calls the API makes on the media manager's behalf (e.g. the Blob upload token)
-export const adminHeaders = () => ({'x-client-id':CLIENT_ID, ...(adminKey() ? {'x-admin-key':adminKey()} : {})});
+// the admin's signed pass from /api/auth/login: kept for this tab, or on this device when
+// "keep me signed in" is ticked. It ends by itself; the password itself is never stored.
+const PASS = 'vivah-admin-pass';
+const stores = () => { try { return [sessionStorage, localStorage]; } catch { return []; } };
+export function adminPass() {
+  for (const st of stores()) {
+    try { const p = JSON.parse(st.getItem(PASS) || 'null'); if (p && p.expires > Date.now()) return p.token; st.removeItem(PASS); } catch {}
+  }
+  return '';
+}
+export function setAdminPass(pass, remember) {
+  clearAdminPass();
+  if (pass && pass.token) try { (remember ? localStorage : sessionStorage).setItem(PASS, JSON.stringify(pass)); } catch {}
+}
+export function clearAdminPass() { for (const st of stores()) try { st.removeItem(PASS); } catch {} }
+// headers for calls the API makes on the admin's behalf (e.g. the Blob upload token)
+export const adminHeaders = () => ({'x-client-id':CLIENT_ID, ...(adminPass() ? {'x-admin-token':adminPass()} : {})});
+// the pass ran out or was refused: the admin page shows its sign-in screen again
+const signedOut = () => window.dispatchEvent(new Event('vivah-admin-signed-out'));
 
 export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
@@ -16,15 +31,11 @@ export class ApiError extends Error {
 
 export async function api(path, {method = 'GET', body, admin = false, form} = {}) {
   const headers = {'x-client-id':CLIENT_ID};
-  if (admin && adminKey()) headers['x-admin-key'] = adminKey();
+  if (admin && adminPass()) headers['x-admin-token'] = adminPass();
   if (body !== undefined) headers['content-type'] = 'application/json';
   const res = await fetch('/api' + path, {method, headers, body:form || (body !== undefined ? JSON.stringify(body) : undefined), cache:'no-store'});
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && admin) {
-    // the server has ADMIN_KEY set: ask once, keep it for this browser tab
-    const k = window.prompt('Media manager key:');
-    if (k) { try { sessionStorage.setItem(KEY, k.trim()); } catch {} return api(path, {method, body, admin, form}); }
-  }
+  if (res.status === 401 && admin) { clearAdminPass(); signedOut(); }
   if (!res.ok) throw new ApiError(data.error || `Request failed (${res.status})`, res.status);
   return data;
 }
@@ -35,10 +46,11 @@ export function upload(path, form, onProgress) {
     const x = new XMLHttpRequest();
     x.open('POST', '/api' + path);
     x.setRequestHeader('x-client-id', CLIENT_ID);
-    if (adminKey()) x.setRequestHeader('x-admin-key', adminKey());
+    if (adminPass()) x.setRequestHeader('x-admin-token', adminPass());
     x.upload.onprogress = e => e.lengthComputable && onProgress && onProgress(e.loaded / e.total);
     x.onload = () => {
       let d = {}; try { d = JSON.parse(x.responseText); } catch {}
+      if (x.status === 401) { clearAdminPass(); signedOut(); }
       x.status < 300 ? ok(d) : no(new ApiError(d.error || `Upload failed (${x.status})`, x.status));
     };
     x.onerror = () => no(new ApiError('Upload failed — is the API running?', 0));

@@ -6,7 +6,7 @@ import path from 'node:path';
 import {OAuth2Client} from 'google-auth-library';
 import {del as blobDel} from '@vercel/blob';
 import {handleUpload} from '@vercel/blob/client';
-import {SAMPLES, SLOTS, CATEGORIES, EVENTS, typeOf, extOf, view, srcOf, iso, mins, slotsOf, DAY,
+import {SAMPLES, SLOTS, CATEGORIES, EVENTS, typeOf, extOf, view, srcOf, thumbOf, iso, mins, slotsOf, DAY,
   sampleCalendar, normalizeCalendar, publicReview} from '@vivah/shared';
 import {broadcast, eventsHandler} from './events.js';
 
@@ -37,7 +37,7 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
   async function seed(force = false) {
     if (!force && await store.getMeta('seeded')) return;
     if (force) {
-      const urls = (await store.listMedia()).filter(m => m.blob).map(m => m.url);
+      const urls = (await store.listMedia()).flatMap(m => [m.blob ? m.url : '', m.thumbUrl || '']).filter(Boolean);
       await store.clearAll();
       if (urls.length) await blobDel(urls).catch(e => console.error('blob delete', e));
       if (!blob) for (const f of await fs.readdir(uploadsDir).catch(() => [])) if (f !== '.gitkeep') await fs.rm(path.join(uploadsDir, f), {force:true});
@@ -64,7 +64,8 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     return Array.from({length:SLOTS}, (_, i) => ids.has(f[i]) ? f[i] : null);
   }
   const adminView = m => ({id:m.id, title:m.title, category:m.category, type:m.type, src:srcOf(m), inGallery:!!m.inGallery,
-    order:m.order, name:m.name, size:m.size, added:m.added, sample:!!m.url && !m.blob});
+    order:m.order, name:m.name, size:m.size, added:m.added, sample:!!m.url && !m.blob,
+    thumb:thumbOf(m) || null, lqip:m.lqip || null, w:m.w || 0, h:m.h || 0});
   async function usage() {
     if (blob) return (await store.listMedia()).reduce((n, m) => n + (m.blob ? m.size || 0 : 0), 0);
     let n = 0;
@@ -72,15 +73,53 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     return n;
   }
 
-  /* ---------- admin key (optional) ---------- */
+  /* ---------- admin sign-in ----------
+     The studio signs in once with the ADMIN_KEY password and gets a signed pass (no password
+     travels with each request). Passes expire on their own, and changing ADMIN_KEY ends them all.
+     Five wrong passwords from one place lock sign-in there for 15 minutes. */
   const keyBuf = adminKey ? Buffer.from(adminKey) : null;
+  const secret = adminKey ? crypto.createHash('sha256').update('vivah-admin-session:' + adminKey).digest() : null;
+  const sign = exp => crypto.createHmac('sha256', secret).update(String(exp)).digest('base64url');
+  const makePass = hours => { const exp = Date.now() + hours * 3600e3; return {token:`${exp}.${sign(exp)}`, expires:exp}; };
+  const passOk = t => {
+    const [exp, sig] = String(t || '').split('.');
+    if (!secret || !exp || !sig || !(+exp > Date.now())) return false;
+    const a = Buffer.from(sig), b = Buffer.from(sign(exp));
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+  // compare hashes so the check takes the same time whatever the length of the guess
+  const keyMatches = k => {
+    const a = crypto.createHash('sha256').update(String(k || '')).digest(), b = crypto.createHash('sha256').update(keyBuf).digest();
+    return crypto.timingSafeEqual(a, b);
+  };
+  const fails = new Map(); // ip -> {n, until}
+  const LOCK_MIN = 15, MAX_TRIES = 5;
   function requireAdmin(req, res, next) {
-    // on the live site an admin key is a must: without one, the manager stays locked
-    if (!keyBuf) return keyRequired ? bad(res, 'Set ADMIN_KEY in the Vercel project to open the media manager', 503) : next();
-    const k = Buffer.from(String(req.get('x-admin-key') || ''));
-    if (k.length === keyBuf.length && crypto.timingSafeEqual(k, keyBuf)) return next();
-    bad(res, 'Admin key required', 401);
+    // on the live site a password is a must: without one, the admin stays locked
+    if (!keyBuf) return keyRequired ? bad(res, 'Set ADMIN_KEY in the Vercel project to open the admin', 503) : next();
+    if (passOk(req.get('x-admin-token'))) return next();
+    bad(res, 'Please sign in again', 401);
   }
+  api.get('/auth', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({needsPassword:!!keyBuf, missingPassword:!keyBuf && keyRequired, signedIn:!keyBuf ? !keyRequired : passOk(req.get('x-admin-token'))});
+  });
+  api.post('/auth/login', h(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!keyBuf) return keyRequired ? bad(res, 'The admin password (ADMIN_KEY) is not set up yet.', 503) : res.json({token:null});
+    const ip = req.ip || '', f = fails.get(ip) || {n:0, until:0}, now = Date.now();
+    if (f.until > now) return bad(res, `Too many wrong passwords. Try again in ${Math.ceil((f.until - now) / 60e3)} minutes.`, 429);
+    if (!keyMatches((req.body || {}).password)) {
+      f.n = f.until && f.until <= now ? 1 : f.n + 1; f.until = 0;
+      if (f.n >= MAX_TRIES) { f.until = now + LOCK_MIN * 60e3; f.n = 0; }
+      fails.set(ip, f);
+      await new Promise(r => setTimeout(r, 500)); // slows down guessing
+      const left = MAX_TRIES - f.n;
+      return bad(res, f.until ? `Too many wrong passwords. Try again in ${LOCK_MIN} minutes.` : `That password isn’t right. ${left} ${left === 1 ? 'try' : 'tries'} left.`, f.until ? 429 : 401);
+    }
+    fails.delete(ip);
+    res.json(makePass((req.body || {}).remember ? 24 * 30 : 12));
+  }));
 
   /* ---------- public: website ---------- */
   api.get('/health', (req, res) => res.json({ok:true, storage:store.kind}));
@@ -222,9 +261,41 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     res.json({item:adminView(it)});
   }));
 
+  /* quick previews: the media manager makes them in the browser while uploading (a small
+     picture, or a film's poster frame, plus a tiny blurred one) and hands them over here */
+  const BLOB_HOST = /\.public\.blob\.vercel-storage\.com$/;
+  const blobUrlOk = u => { try { return BLOB_HOST.test(new URL(u).hostname); } catch { return false; } };
+  async function dropThumb(it) {
+    if (it.thumbFile) await fs.rm(path.join(uploadsDir, path.basename(it.thumbFile)), {force:true});
+    if (it.thumbUrl) await blobDel(it.thumbUrl).catch(e => console.error('blob delete', e));
+  }
+  const thumbUpload = multer({
+    storage:blob ? multer.memoryStorage() : multer.diskStorage({destination:uploadsDir, filename:(req, f, cb) => cb(null, 'thumb-' + newId() + '.jpg')}),
+    limits:{fileSize:3 * 1048576, files:1},
+    fileFilter:(req, f, cb) => cb(null, /^image\/(jpeg|webp|png)$/.test(f.mimetype)),
+  });
+  admin.put('/media/:id/preview', thumbUpload.single('thumb'), h(async (req, res) => {
+    const b = req.body || {}, lqip = str(b.lqip, 6000), w = Math.round(+b.w) || 0, h2 = Math.round(+b.h) || 0;
+    const fail = async (msg, code) => { if (req.file && req.file.path) await fs.rm(req.file.path, {force:true}); return bad(res, msg, code); };
+    if (!/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(lqip)) return fail('Bad preview');
+    const old = (await store.listMedia()).find(m => m.id === req.params.id);
+    if (!old) return fail('Not found', 404);
+    const patch = {lqip, ...(w > 0 && h2 > 0 && w < 20000 && h2 < 20000 ? {w, h:h2} : {})};
+    if (req.file && req.file.filename) Object.assign(patch, {thumbFile:req.file.filename, thumbUrl:''});
+    else if (b.thumbUrl) {
+      if (!blobUrlOk(str(b.thumbUrl, 1000))) return fail('Upload the preview to Vercel Blob first');
+      Object.assign(patch, {thumbUrl:str(b.thumbUrl, 1000), thumbFile:''});
+    }
+    if ((patch.thumbFile && old.thumbFile !== patch.thumbFile) || (patch.thumbUrl && old.thumbUrl !== patch.thumbUrl)) await dropThumb(old);
+    const it = await store.updateMedia(req.params.id, patch);
+    changed(req);
+    res.json({item:adminView(it)});
+  }));
+
   admin.delete('/media/:id', h(async (req, res) => {
     const it = await store.deleteMedia(req.params.id);
     if (!it) return bad(res, 'Not found', 404);
+    await dropThumb(it);
     if (it.file) await fs.rm(path.join(uploadsDir, path.basename(it.file)), {force:true});
     if (it.blob) await blobDel(it.url).catch(e => console.error('blob delete', e));
     const f = (await store.getMeta('featured')) || [];

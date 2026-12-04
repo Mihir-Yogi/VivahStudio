@@ -24,7 +24,17 @@ export default {
   },
   async headers() {
     // camera frames never change for a given ?v=, so browsers may keep them
-    return [{source: '/dslr/:path*', headers: [{key: 'Cache-Control', value: 'public, max-age=31536000, immutable'}]}];
+    return [
+      {source: '/dslr/:path*', headers: [{key: 'Cache-Control', value: 'public, max-age=31536000, immutable'}]},
+      // the studio admin: never inside another site's frame (click-jacking), never cached or indexed
+      {source: '/admin', headers: [
+        {key: 'X-Frame-Options', value: 'DENY'},
+        {key: 'Content-Security-Policy', value: "frame-ancestors 'none'"},
+        {key: 'Cache-Control', value: 'no-store'},
+        {key: 'X-Robots-Tag', value: 'noindex, nofollow'},
+        {key: 'Referrer-Policy', value: 'same-origin'},
+      ]},
+    ];
   },
   experimental: {
     proxyTimeout: 10 * 60 * 1000, // big film uploads through the /api proxy
