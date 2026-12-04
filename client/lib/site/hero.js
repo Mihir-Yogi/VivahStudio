@@ -4,7 +4,7 @@
    Ported 1:1 from the original page; runs inside the Hero component's effect.
    ===================================================================== */
 import * as THREE from 'three';
-import {$, clamp, mix, ease, out, span, kindOf} from './util';
+import {$, clamp, mix, ease, out, span, kindOf, loadHi} from './util';
 
 export function startHero({hero:HERO, intro:INTRO, openLB, signal}) {
   const LITE = INTRO.lite; // phones, slow or data-saver connections: lighter rendering
@@ -53,8 +53,17 @@ export function startHero({hero:HERO, intro:INTRO, openLB, signal}) {
       v.setAttribute('playsinline', '');
       const tex = new THREE.VideoTexture(v);
       tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-      v.addEventListener('loadeddata', () => onSize(v.videoWidth, v.videoHeight));
-      return {kind, tex, v, el:v};
+      // the film's poster frame shows at once; the moving picture takes over once it has loaded
+      let poster = null;
+      if (item.thumb) {
+        const pi = new Image(); pi.crossOrigin = 'anonymous'; pi.decoding = 'async';
+        poster = new THREE.Texture(pi); poster.colorSpace = THREE.NoColorSpace; poster.minFilter = THREE.LinearFilter; poster.generateMipmaps = false;
+        pi.onload = () => { if (!m.live) { poster.needsUpdate = true; onSize(pi.naturalWidth, pi.naturalHeight, pi); } };
+        pi.src = item.thumb;
+      }
+      const m = {kind, tex:poster || tex, v, el:v, live:false};
+      v.addEventListener('loadeddata', () => { m.live = true; m.tex = tex; onSize(v.videoWidth, v.videoHeight, v, tex); if (poster) poster.dispose(); });
+      return m;
     }
     const img = new Image();
     img.crossOrigin = 'anonymous'; img.decoding = 'async';
@@ -98,8 +107,14 @@ export function startHero({hero:HERO, intro:INTRO, openLB, signal}) {
     const tex = new THREE.Texture(img);
     tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = maxAniso;
     img.onload = () => { tex.needsUpdate = true; onSize(img.naturalWidth, img.naturalHeight); };
-    img.src = src;
-    return {kind, tex, el:img};
+    // the moving strip uses the lighter preview; sharpen() swaps in full quality once the grid has landed
+    const lite = item.thumb && item.thumb !== src;
+    img.src = lite ? item.thumb : src;
+    return {kind, tex, el:img, sharpen:lite ? () => new Promise(ok => {
+      const hi = new Image(); hi.crossOrigin = 'anonymous'; hi.decoding = 'async';
+      hi.onload = () => { tex.image = hi; tex.needsUpdate = true; needRender = true; ok(); };
+      hi.onerror = () => ok(); hi.src = src;
+    }) : null};
   }
 
   /* ---------- blurred side fill for portrait media ----------
@@ -151,14 +166,15 @@ void main(){
       uniforms:{map:{value:null}, bg:{value:BLANK}, cover:{value:new THREE.Vector2(1, 1)}, contain:{value:new THREE.Vector2(1, 1)},
         aspect:{value:CARD_W / CARD_H}, ready:{value:0}, radius:{value:.018}, fit:{value:0}}});
     const c = {i, title:item.title, item, geo, mat, rect:null, bg:null, w:0, h:0, media:null};
-    c.load = () => { c.media = makeMedia(item, (w, h) => {
+    c.load = () => { c.media = makeMedia(item, (w, h, from, swapTo) => {
+      if (swapTo) mat.uniforms.map.value = swapTo; // the film replaced its poster
       const va = w / h, ca = CARD_W / CARD_H, u = mat.uniforms;
       u.cover.value.set(va > ca ? ca / va : 1, va > ca ? 1 : va / ca);
       u.contain.value.set(va < ca ? ca / va : 1, va < ca ? 1 : va / ca);
       c.w = w; c.h = h;
       if (va < BLUR_BELOW) {
         c.bg = c.bg || makeBg(); u.bg.value = c.bg.tex; u.fit.value = 1;
-        c.bg.draw(c.media.el, w, h);
+        c.bg.draw(from || c.media.el, w, h);
       }
       u.ready.value = 1; needRender = true;
     });
@@ -330,7 +346,7 @@ void main(){
   on(el.explore, 'click', e => { e.stopPropagation(); $('gallery').scrollIntoView({behavior:'smooth'}); });
 
   /* ---------- loop ---------- */
-  let lastP = -1, lastQ = -1, raf = 0, lastT = 0;
+  let lastP = -1, lastQ = -1, raf = 0, lastT = 0, sharp = false;
   function loop(now = performance.now()) {
     if (dead) return;
     // eases by time, not by frame: the same feel at 60, 120 or a struggling 30 frames a second
@@ -338,6 +354,8 @@ void main(){
     if (!frozen) {
       p += (target - p) * (1 - Math.pow(1 - (TOUCH ? .2 : .09), dt * 60));
       if (Math.abs(target - p) < .00005) p = target;
+      // the grid has landed: its photos are seen up close now, so they get full quality, one by one
+      if (!sharp && p > SETTLE - .02) { sharp = true; cards.slice(0, 6).forEach(c => c.media && c.media.sharpen && loadHi(c.media.sharpen)); }
       const onStage = scrollY < trackH;
       let moving = false;
       for (const c of cards) {

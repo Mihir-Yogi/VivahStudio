@@ -39,7 +39,11 @@ export function typeOf(file) {
 }
 // what the website needs to show a media item
 export const srcOf = it => it.url || (it.file ? '/uploads/' + it.file : '');
-export const view = it => ({id:it.id, title:it.title, category:it.category, type:it.type, src:srcOf(it)});
+export const thumbOf = it => it.thumbUrl || (it.thumbFile ? '/uploads/' + it.thumbFile : '');
+// what the website gets: the full file, plus (when made) a small preview, a tiny blurred
+// placeholder shown instantly, and the size so the space is kept before anything loads
+export const view = it => ({id:it.id, title:it.title, category:it.category, type:it.type, src:srcOf(it),
+  ...(thumbOf(it) ? {thumb:thumbOf(it)} : {}), ...(it.lqip ? {lqip:it.lqip} : {}), ...(it.w && it.h ? {w:it.w, h:it.h} : {})});
 export const siteFallback = () => ({hero:SAMPLES.map(view), gallery:SAMPLES.map(view), reviews:[]});
 
 /* ---------- booking calendar ----------

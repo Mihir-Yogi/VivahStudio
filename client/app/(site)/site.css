@@ -55,6 +55,16 @@ body{font-family:'Inter Tight',system-ui,sans-serif;color:var(--ink);background:
 .g-item{position:relative;margin:0;border-radius:4px;overflow:hidden;background:#131314;cursor:zoom-in;opacity:0;transform:translateY(24px);transition:opacity .7s,transform .7s}
 .g-item.in{opacity:1;transform:none}
 .g-item img,.g-item video{display:block;width:100%;height:auto;transition:transform .8s cubic-bezier(.2,.7,.2,1)}
+/* loading in steps: blurred placeholder → preview → full quality */
+.g-media{position:relative;overflow:hidden;background:#131314}
+.g-media.sized img,.g-media.sized video{height:100%;object-fit:cover}
+.g-media.lq:before{content:"";position:absolute;inset:-12px;background:var(--lq) center/cover no-repeat;filter:blur(14px) saturate(1.15);transform:scale(1.05)}
+.g-media img,.g-media video{position:relative;opacity:0;transition:opacity .6s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
+.g-media.ready img,.g-media.ready video{opacity:1}
+.g-media:not(.lq):not(.ready):after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(244,241,234,.05) 50%,transparent 70%);background-size:220% 100%;animation:gShim 1.4s linear infinite}
+@keyframes gShim{from{background-position:120% 0}to{background-position:-120% 0}}
+.g-media:not(.sized){min-height:120px}
+.g-media.ready:not(.sized){min-height:0}
 .g-item:hover img,.g-item:hover video{transform:scale(1.03)}
 .g-item figcaption{position:absolute;left:12px;right:12px;bottom:12px;display:flex;justify-content:space-between;gap:10px;font-size:12px;font-weight:500;letter-spacing:.04em;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;text-shadow:0 1px 12px rgba(0,0,0,.6)}
 .g-item figcaption em{font:normal 400 11px 'IBM Plex Mono',monospace;color:rgba(244,241,234,.75)}

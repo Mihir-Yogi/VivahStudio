@@ -8,6 +8,8 @@ const Media = mongoose.model('Media', new mongoose.Schema({
   url:String,          // samples (hosted elsewhere)
   file:String,         // uploads: file name inside server/uploads
   blob:Boolean,        // uploads kept in Vercel Blob (url is the blob's address)
+  // quick previews made when uploading: a small picture (poster frame for films) and a tiny blurred one
+  thumbUrl:String, thumbFile:String, lqip:String, w:Number, h:Number,
   name:String, size:Number, mime:String,
   inGallery:{type:Boolean, default:true}, order:{type:Number, index:true}, added:Number,
 }, opts));

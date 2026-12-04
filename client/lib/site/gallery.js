@@ -2,7 +2,7 @@
    GALLERY — filters, a first page of works, LOAD MORE, and CLOSE GALLERY
    once everything is open. Ported 1:1 from the original page.
    ===================================================================== */
-import {$, mediaEl} from './util';
+import {$, progressive} from './util';
 
 const PAGE = 8; // gallery items shown at first, and added by each "Load more"
 
@@ -11,7 +11,9 @@ export function startGallery({items:ALL, openLB, gsap, signal}) {
   let filter = 'All', shown = PAGE, list = ALL;
   const cats = ['All', ...new Set(ALL.map(x => x.category).filter(Boolean))];
   const grid$ = $('ggrid');
+  // near the screen: start loading the next quality step; films play only while in view
   const playIO = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting && e.target._wake) e.target._wake();
     const v = e.target.querySelector('video'); if (!v) return;
     e.isIntersecting ? v.play().catch(() => {}) : v.pause();
   }), {rootMargin:'300px 0px'});
@@ -31,7 +33,8 @@ export function startGallery({items:ALL, openLB, gsap, signal}) {
   function itemEl(item, i) {
     const fig = document.createElement('figure');
     fig.className = 'g-item';
-    fig.appendChild(mediaEl(item, false));
+    const m = progressive(item);
+    fig.appendChild(m.el); fig._wake = m.wake;
     const cap = document.createElement('figcaption');
     cap.innerHTML = `<span></span><em></em>`;
     cap.firstChild.textContent = item.title || ''; cap.lastChild.textContent = (item.category || '').toUpperCase();
