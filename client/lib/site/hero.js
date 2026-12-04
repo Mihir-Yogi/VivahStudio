@@ -224,7 +224,8 @@ void main(){
   // the first INTRO.vh of scrolling belongs to the camera intro (see lib/intro.js);
   // the headline, ribbon and grid only start once it is done
   let trackH = 0;
-  const setTrack = () => { $('track').style.height = `${INTRO.vh + Math.round(900 * P_END)}vh`; trackH = $('track').offsetHeight; };
+  const TOUCH = matchMedia('(pointer: coarse)').matches;
+  const setTrack = () => { $('track').style.height = `${INTRO.vh + Math.round((TOUCH ? 520 : 900) * P_END)}vh`; trackH = $('track').offsetHeight; };
   let target = 0, p = 0, frozen = false;
   const readScroll = () => {
     const d = INTRO.vh * innerHeight / 100;
@@ -329,11 +330,13 @@ void main(){
   on(el.explore, 'click', e => { e.stopPropagation(); $('gallery').scrollIntoView({behavior:'smooth'}); });
 
   /* ---------- loop ---------- */
-  let lastP = -1, lastQ = -1, raf = 0;
-  function loop() {
+  let lastP = -1, lastQ = -1, raf = 0, lastT = 0;
+  function loop(now = performance.now()) {
     if (dead) return;
+    // eases by time, not by frame: the same feel at 60, 120 or a struggling 30 frames a second
+    const dt = Math.min(.1, lastT ? (now - lastT) / 1000 : 1 / 60); lastT = now;
     if (!frozen) {
-      p += (target - p) * .09;
+      p += (target - p) * (1 - Math.pow(1 - (TOUCH ? .2 : .09), dt * 60));
       if (Math.abs(target - p) < .00005) p = target;
       const onStage = scrollY < trackH;
       let moving = false;

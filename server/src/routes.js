@@ -18,7 +18,7 @@ const changed = (req, scope = 'media') => broadcast(req.get('x-client-id'), scop
 const h = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const bad = (res, error, code = 400) => res.status(code).json({error});
 
-export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClientId = '', blob = false, live = true}) {
+export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClientId = '', blob = false, live = true, keyRequired = false}) {
   // reviews can only be written from a signed-in Google account (the rest of the site needs no sign-in)
   const google = googleClientId ? new OAuth2Client(googleClientId) : null;
   // the website sends the access token from Google's sign-in window; Google tells us whose it is
@@ -72,7 +72,8 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
   /* ---------- admin key (optional) ---------- */
   const keyBuf = adminKey ? Buffer.from(adminKey) : null;
   function requireAdmin(req, res, next) {
-    if (!keyBuf) return next();
+    // on the live site an admin key is a must: without one, the manager stays locked
+    if (!keyBuf) return keyRequired ? bad(res, 'Set ADMIN_KEY in the Vercel project to open the media manager', 503) : next();
     const k = Buffer.from(String(req.get('x-admin-key') || ''));
     if (k.length === keyBuf.length && crypto.timingSafeEqual(k, keyBuf)) return next();
     bad(res, 'Admin key required', 401);

@@ -26,7 +26,7 @@ const store = process.env.MONGODB_URI
   : jsonStore(path.join(ROOT, 'data', 'db.json'));
 await store.init();
 
-const {api, seed} = createApi({store, uploadsDir:UPLOADS, blob:BLOB, live:!ON_VERCEL, adminKey:process.env.ADMIN_KEY || '', maxUploadMb:Number(process.env.MAX_UPLOAD_MB) || 500,
+const {api, seed} = createApi({store, uploadsDir:UPLOADS, blob:BLOB, live:!ON_VERCEL, keyRequired:ON_VERCEL, adminKey:process.env.ADMIN_KEY || '', maxUploadMb:Number(process.env.MAX_UPLOAD_MB) || 500,
   googleClientId:(process.env.GOOGLE_CLIENT_ID || '').trim()});
 await seed();
 

@@ -15,7 +15,9 @@ export function vivahIntro() {
     const conn = navigator.connection || {};
     const lite = Math.min(screen.width, screen.height) < 700 || !!conn.saveData || /2g|3g/.test(conn.effectiveType || '');
     const N = lite ? 92 : 184, DIR = lite ? '/dslr/m/' : '/dslr/';
-    const api = {ok:true, q:0, vh:260, lite, onFail:null, onFirst:null, first:false};
+    // touch screens: a swipe travels far less than a mouse wheel spins, so the intro is shorter there
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const api = {ok:true, q:0, vh:touch ? 150 : 260, touch, lite, onFail:null, onFirst:null, first:false};
     const sp = (x, a, b) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 
     // can't reach the frames (e.g. the page was opened as a saved/offline copy): skip the intro
@@ -74,11 +76,14 @@ export function vivahIntro() {
       ctx.drawImage(imgs[i], tall ? w / 2 - fw * .46 : (w - fw) / 2, h * .48 - fh / 2, fw, fh);
     }
     // the loop only runs while the camera is catching up with the scroll, then sleeps
-    function tick() {
-      api.q += (target - api.q) * .14;
+    // eases by time, not by frame, so a phone drawing fewer frames keeps up with the finger
+    let last = 0;
+    function tick(now) {
+      const dt = Math.min(.1, last ? (now - last) / 1000 : 1 / 60); last = now;
+      api.q += (target - api.q) * (1 - Math.pow(1 - (touch ? .3 : .14), dt * 60));
       if (Math.abs(target - api.q) < .0004) api.q = target;
       draw();
-      if (api.q !== target) requestAnimationFrame(tick); else { running = false; draw(); }
+      if (api.q !== target) requestAnimationFrame(tick); else { running = false; last = 0; draw(); }
     }
     function kick() { if (!api.ok) return; shown = -1; if (!running) { running = true; requestAnimationFrame(tick); } }
     const read = () => { W = innerWidth; H = innerHeight; target = sp(scrollY, 0, api.vh * H / 100); };
