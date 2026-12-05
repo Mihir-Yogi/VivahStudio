@@ -4,7 +4,7 @@
    and reviews. Everything is saved through the Express API. The sign-in and
    the tabs themselves are lib/admin/shell.js.
    ===================================================================== */
-import {SLOTS, GRID_SLOTS, CATEGORIES, typeOf, DAY, mins, t12, slotsOf, slotText, clashes} from '@vivah/shared';
+import {SLOTS, GRID_SLOTS, CATEGORIES, fillShowcase, byNewest, typeOf, DAY, mins, t12, slotsOf, slotText, clashes} from '@vivah/shared';
 import {api, upload, onChange, adminHeaders} from '../api';
 import {makePreview, savePreview} from './preview';
 
@@ -65,6 +65,7 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
     if (it.type === 'video') {
       el = document.createElement('video');
       Object.assign(el, {muted:true, loop:true, playsInline:true, preload:'metadata', src:it.src});
+      if (it.thumb) el.poster = it.thumb; // the quick preview shows until the film loads
       el.setAttribute('playsinline', '');
       if (play) { el.autoplay = true; }
     } else {
@@ -106,7 +107,14 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
       d.insertAdjacentHTML('beforeend', `<span class="num">${pad(i + 1)}</span><span class="ttl"></span><button class="sw" title="Change">⇄</button><button class="x" title="Remove from featured">✕</button>`);
       d.querySelector('.ttl').textContent = it.title;
       d.querySelector('.x').onclick = e => { e.stopPropagation(); featured[i] = null; saveFeatured('Removed from featured'); };
-    } else d.innerHTML = `<span class="num">${pad(i + 1)}</span><span class="plus">+ ADD</span>`;
+    } else {
+      // an empty spot shows what the website fills it with automatically (newest from the gallery)
+      const auto = byId(fillShowcase(featured, media)[i].id);
+      if (auto) {
+        d.classList.add('auto'); d.append(framed(auto, false));
+        d.insertAdjacentHTML('beforeend', `<span class="num">${pad(i + 1)}</span><span class="autotag">AUTO · TAP TO CHOOSE</span>`);
+      } else d.innerHTML = `<span class="num">${pad(i + 1)}</span><span class="plus">+ ADD</span>`;
+    }
     d.onclick = () => pickForSlot(i);
     d.addEventListener('dragstart', e => { e.dataTransfer.setData('text/vivah-slot', i); e.dataTransfer.effectAllowed = 'move'; d.classList.add('dragging'); });
     d.addEventListener('dragend', () => d.classList.remove('dragging'));
@@ -134,60 +142,56 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
     featured[i] = id;
   }
 
-  /* ---------- library ---------- */
+  /* ---------- library ----------
+     Newest uploads first (the website's gallery uses the same order); a switch shows oldest first. */
+  let libSort = 'new';
+  const TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+  const shortDate = t => t ? new Date(t).toLocaleDateString('en-IN', {day:'numeric', month:'short'}).toUpperCase() : '';
   function itemEl(it) {
     const a = document.createElement('article'), slot = featured.indexOf(it.id);
-    const gal = media.filter(m => m.inGallery), gi = gal.indexOf(it);
+    const gal = media.filter(m => m.inGallery).sort(byNewest), gi = gal.indexOf(it);
     a.className = 'item'; a.draggable = true; a.dataset.id = it.id;
     const th = document.createElement('div'); th.className = 'thumb'; th.append(framed(it, false));
     th.insertAdjacentHTML('beforeend', `<span class="badge">${TYPE[it.type]}</span>` +
-      (slot >= 0 ? `<span class="feat">★ ${pad(slot + 1)}</span>` : '') +
-      (gi >= 0 ? `<span class="gno">#${pad(gi + 1)} ON WEBSITE</span>` : '<span class="gno off">NOT ON WEBSITE</span>'));
-    th.addEventListener('portrait', () => th.insertAdjacentHTML('beforeend', '<span class="pb" title="Portrait: shown whole with blurred sides">BLUR SIDES</span>'), {once:true});
+      (slot >= 0 ? `<span class="feat">★ HOMEPAGE ${pad(slot + 1)}</span>` : '') +
+      `<span class="gno${gi >= 0 ? '' : ' off'}">${gi >= 0 ? `#${pad(gi + 1)} ON WEBSITE` : 'HIDDEN FROM WEBSITE'}</span>`);
     const v = th.querySelector('video');
     if (v) { a.onmouseenter = () => v.play().catch(() => {}); a.onmouseleave = () => v.pause(); }
     const m = document.createElement('div'); m.className = 'meta';
     m.innerHTML = `<input type="text" aria-label="Title">
-      <div class="row"><select class="sel" aria-label="Category"></select><label class="tog"><input type="checkbox"> ON WEBSITE</label></div>
-      <div class="row"><button class="mini fb"></button><button class="mini del" title="Delete">DELETE</button></div>
-      <div class="row"><button class="mini mv" data-d="-1" title="Move earlier in the gallery">← MOVE UP</button><button class="mini mv" data-d="1" title="Move later in the gallery">MOVE DOWN →</button></div>`;
-    m.querySelectorAll('.mv').forEach(b => b.onclick = () => { const k = media.indexOf(it); moveTo(k, k + +b.dataset.d); });
-    const t = m.querySelector('input[type=text]'), s = m.querySelector('select'), g = m.querySelector('input[type=checkbox]'), fb = m.querySelector('.fb');
+      <div class="meta-row"><select class="sel" aria-label="Category"></select><span class="when">${shortDate(it.added)}</span></div>
+      <div class="acts">
+        <label class="switch" title="Show this in the website’s gallery"><input type="checkbox"><i></i><span>On website</span></label>
+        <button class="trash" type="button" title="Delete" aria-label="Delete">${TRASH}</button>
+        <button class="hp" type="button"></button>
+      </div>`;
+    const t = m.querySelector('input[type=text]'), s = m.querySelector('select'), g = m.querySelector('input[type=checkbox]'), fb = m.querySelector('.hp');
     t.value = it.title; t.onchange = () => { it.title = t.value.trim() || 'Untitled'; saveItem(it, 'Title saved'); };
     t.onkeydown = e => { if (e.key === 'Enter') t.blur(); };
     for (const c of new Set([...CATEGORIES, it.category])) s.add(new Option(c, c, false, c === it.category));
     s.onchange = () => { it.category = s.value; saveItem(it, 'Category saved'); };
     g.checked = !!it.inGallery; g.onchange = () => { it.inGallery = g.checked; saveItem(it, g.checked ? 'Now showing on the website' : 'Hidden from the website'); };
-    fb.textContent = slot >= 0 ? `★ HOMEPAGE ${pad(slot + 1)}` : '☆ HOMEPAGE'; fb.classList.toggle('on', slot >= 0);
+    fb.textContent = slot >= 0 ? `★ Homepage ${pad(slot + 1)}` : '☆ Homepage'; fb.classList.toggle('on', slot >= 0);
+    fb.title = slot >= 0 ? 'Change or remove its homepage spot' : 'Show it in the homepage showcase';
     fb.onclick = () => pickSlotFor(it);
-    m.querySelector('.del').onclick = async () => {
-      if (!confirm(`Delete “${it.title}” for good?\n\nIt will be removed from the website and the homepage showcase, and can’t be brought back.`)) return;
+    m.querySelector('.trash').onclick = async () => {
+      if (!confirm(`Delete “${it.title}” for good?
+
+It will be removed from the website and the homepage showcase, and can’t be brought back.`)) return;
       await api('/admin/media/' + encodeURIComponent(it.id), {method:'DELETE', admin:true});
       media = media.filter(x => x !== it); featured = featured.map(id => id === it.id ? null : id);
       await saveFeatured('Deleted');
     };
     a.append(th, m);
+    // drag a card onto a homepage spot to put it there
     a.addEventListener('dragstart', e => {
-      if (e.target.closest('input,select,button')) return;
-      e.dataTransfer.setData('text/vivah-id', it.id); e.dataTransfer.effectAllowed = 'copyMove'; a.classList.add('dragging');
+      if (e.target.closest('input,select,button,label')) return;
+      e.dataTransfer.setData('text/vivah-id', it.id); e.dataTransfer.effectAllowed = 'copy'; a.classList.add('dragging');
     });
     a.addEventListener('dragend', () => a.classList.remove('dragging'));
-    dropTarget(a, async e => {
-      const dt = e.dataTransfer;
-      if (dt.files.length) { await addFiles(dt.files, true); return; }
-      const id = dt.getData('text/vivah-id'); if (!id || id === it.id) return;
-      // move the dragged card to this card's place
-      await moveTo(media.findIndex(x => x.id === id), media.indexOf(it));
-    });
     return a;
   }
-  async function moveTo(from, to) {
-    if (from < 0 || to < 0 || to >= media.length || from === to) return;
-    const [moved] = media.splice(from, 1); media.splice(to, 0, moved);
-    media.forEach((x, k) => x.order = k);
-    await api('/admin/media-order', {method:'PUT', body:{ids:media.map(x => x.id)}, admin:true});
-    draw(); toast('Gallery order saved');
-  }
+  const libOrder = () => { const l = [...media].sort(byNewest); return libSort === 'old' ? l.reverse() : l; };
 
   /* ---------- drag & drop helper ---------- */
   function dropTarget(el, fn) {
@@ -230,7 +234,7 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
         // quick previews for the website (blur → small → full quality); a failure here never stops the upload
         try { item = await savePreview(item.id, await makePreview(f, item.type), uploadsTo) || item; }
         catch (e) { console.warn('preview', e); }
-        media.push(item); added.push(item);
+        media.unshift(item); added.push(item);
       }
     } catch (e) {
       console.error(e);
@@ -243,6 +247,7 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
     }
     return added;
   }
+  $('libSort').querySelectorAll('button').forEach(b => b.onclick = () => { libSort = b.dataset.s; draw(); });
   for (const input of [$('file'), $('drop').querySelector('input')]) input.onchange = async () => { await addFiles(input.files, true); input.value = ''; };
   dropTarget($('drop'), e => e.dataTransfer.files.length && addFiles(e.dataTransfer.files, true));
   $('defcat').replaceChildren(...CATEGORIES.map(c => new Option(c, c)));
@@ -310,7 +315,8 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
   function draw() {
     $('fgrid').replaceChildren(...Array.from({length:GRID_SLOTS}, (_, i) => slotEl(i)));
     $('rgrid').replaceChildren(...Array.from({length:SLOTS - GRID_SLOTS}, (_, i) => slotEl(GRID_SLOTS + i)));
-    $('lib').replaceChildren(...(media.length ? media.map(itemEl) : []));
+    $('lib').replaceChildren(...(media.length ? libOrder().map(itemEl) : []));
+    $('libSort').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === libSort));
     if (!media.length) $('lib').innerHTML = '<p class="empty-lib">Nothing here yet — add your first photos or films above.</p>';
     $('count').textContent = `· ${pad(media.length)} ITEMS · ${pad(media.filter(m => m.inGallery).length)} ON WEBSITE`;
     const up = media.reduce((n, m) => n + (m.sample ? 0 : m.size || 0), 0) || usageBytes;
@@ -421,12 +427,35 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
     };
   }
   let approving = null; // id of the request whose approve panel is open
+  // a question from the website's contact form: who, how to reach them, what they asked
+  function msgCard(r) {
+    const c = document.createElement('article'), when = r.created ? new Date(r.created) : null;
+    c.className = 'rq-card msg ' + r.status;
+    const reach = r.email ? `<a href="mailto:${escH(r.email)}">${escH(r.email)}</a>` : `<a href="tel:${escH(r.phone.replace(/[^\d+]/g, ''))}">${escH(r.phone)}</a>`;
+    c.innerHTML = `<span class="st">${r.status === 'pending' ? 'NEW MESSAGE' : 'MESSAGE · REPLIED'}</span>
+      <span class="dt">${when ? escH(when.toLocaleDateString('en-IN', {day:'numeric', month:'long', year:'numeric'}).toUpperCase()) : ''}</span>
+      <h4>${escH(r.name)}${r.event ? ' — ' + escH(r.event) : ''}</h4>
+      <p><b>${reach}</b><br>“${escH(r.note)}”</p>
+      <div class="row">${r.status === 'pending' ? '<button class="mini ok">MARK AS REPLIED</button>' : ''}<button class="mini del">DELETE</button></div>`;
+    const ok = c.querySelector('.ok');
+    if (ok) ok.onclick = () => saveReq(r, {status:'approved'}, 'Marked as replied');
+    c.querySelector('.del').onclick = async () => {
+      if (!confirm(`Delete the message from ${r.name}?`)) return;
+      await api('/admin/requests/' + encodeURIComponent(r.id), {method:'DELETE', admin:true});
+      reqs = reqs.filter(x => x !== r); drawBk(); toast('Message deleted');
+    };
+    return c;
+  }
   function drawReqs() {
-    const list = reqs.filter(r => rqFilter === 'all' || r.status === 'pending').sort((a, b) => a.date.localeCompare(b.date));
+    // contact-form messages first (newest on top), then booking requests by date
+    const isMsg = r => r.kind === 'message';
+    const list = reqs.filter(r => rqFilter === 'all' || r.status === 'pending')
+      .sort((a, b) => (isMsg(b) - isMsg(a)) || (isMsg(a) ? (b.created || 0) - (a.created || 0) : a.date.localeCompare(b.date)));
     $('rqTabs').querySelectorAll('button').forEach(b => b.className = 'pill ' + (b.dataset.f === rqFilter ? 'solid' : 'ghost'));
     if (!list.length) { $('reqs').innerHTML = `<p class="empty-lib">${rqFilter === 'pending' ? 'All caught up — no requests waiting. New ones from the website appear here.' : 'No requests yet.'}</p>`; return; }
     const hourOpts = sel => HOURS.map(h => `<option value="${h}"${h === sel ? ' selected' : ''}>${t12(h)}</option>`).join('');
     $('reqs').replaceChildren(...list.map(r => {
+      if (isMsg(r)) return msgCard(r);
       const c = document.createElement('article'), past = isPast(r.date), note = r.status === 'pending' ? dayNote(r.date) : '';
       c.className = 'rq-card ' + r.status;
       c.innerHTML = `<span class="st">${r.status.toUpperCase()}${past && r.status === 'pending' ? ' · DATE HAS PASSED' : ''}</span>

@@ -1,6 +1,10 @@
 /* MongoDB store (Mongoose). Same interface as the JSON-file store. */
 import mongoose from 'mongoose';
 
+// queries only ever match plain values: an object like {$ne: ''} from a request can't sneak in an operator
+mongoose.set('sanitizeFilter', true);
+mongoose.set('strictQuery', true);
+
 const opts = {versionKey:false, minimize:false};
 const Media = mongoose.model('Media', new mongoose.Schema({
   id:{type:String, required:true, unique:true},
@@ -15,7 +19,8 @@ const Media = mongoose.model('Media', new mongoose.Schema({
 }, opts));
 const Request = mongoose.model('Request', new mongoose.Schema({
   id:{type:String, required:true, unique:true},
-  date:{type:String, index:true}, name:String, phone:String, event:String, note:String,
+  kind:String,         // 'message' for the contact form; booking requests have none
+  date:{type:String, index:true}, name:String, phone:String, email:String, event:String, note:String,
   status:{type:String, enum:['pending', 'approved', 'declined'], default:'pending'},
   created:Number, cover:{type:String, enum:['full', 'half']}, from:String, to:String,
 }, opts));

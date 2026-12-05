@@ -1,10 +1,23 @@
 import './site.css';
+import {SITE_URL, SEO, og} from '@/lib/seo';
+import Analytics from '@/components/site/Analytics';
+
+const GSC = (process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '').trim();
 
 export const metadata = {
-  title: 'Vivah — The Art of Capturing Every Emotion.',
-  description: "VIVAH Studio captures weddings, baby showers and life's most precious celebrations through timeless photography and cinematic films. Explore our work.",
+  metadataBase: new URL(SITE_URL),
+  title: {default: SEO.title, template: '%s · VIVAH Studio'},
+  description: SEO.description,
+  applicationName: 'VIVAH Studio',
+  keywords: SEO.keywords,
+  openGraph: og('/', SEO.title, SEO.description),
+  twitter: {card: 'summary_large_image', title: SEO.title, description: SEO.description},
+  robots: {index: true, follow: true, googleBot: {index: true, follow: true, 'max-image-preview': 'large', 'max-video-preview': -1}},
+  formatDetection: {telephone: false},
+  // Google Search Console ownership check (NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION)
+  ...(GSC ? {verification: {google: GSC}} : {}),
 };
-export const viewport = {width: 'device-width', initialScale: 1};
+export const viewport = {width: 'device-width', initialScale: 1, themeColor: '#0a0a0b'};
 
 export default function SiteLayout({children}) {
   return (
@@ -13,11 +26,11 @@ export default function SiteLayout({children}) {
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet" />
-        {/* the first camera frame starts downloading straight away */}
-        <link rel="preload" as="image" href="/dslr/f001.webp?v=2" media="(min-width: 700px)" />
-        <link rel="preload" as="image" href="/dslr/m/f001.webp?v=2" media="(max-width: 699px)" />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }

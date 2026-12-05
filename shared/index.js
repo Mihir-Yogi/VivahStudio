@@ -6,6 +6,20 @@
 
 export const R2 = 'https://pub-86dc5b5484314368ac5436a674b0d919.r2.dev/';
 export const SLOTS = 8, GRID_SLOTS = 6;
+// the gallery always shows the newest upload first; older ones sink to the bottom
+export const byNewest = (a, b) => (b.added || 0) - (a.added || 0) || (a.order || 0) - (b.order || 0);
+// the homepage showcase never runs empty: a spot the studio hasn't chosen shows the next
+// photo or film from the gallery (then anything in the library), repeating if there are
+// only a few, so the opening animation always has its full set of cards
+export function fillShowcase(featured, media) {
+  const ids = new Set(media.map(m => m.id)), chosen = Array.from({length:SLOTS}, (_, i) => ids.has(featured[i]) ? featured[i] : null);
+  const sorted = [...media].sort(byNewest);
+  const pool = [...sorted.filter(m => m.inGallery), ...sorted.filter(m => !m.inGallery)].map(m => m.id);
+  if (!pool.length) return chosen.map(id => ({id, auto:false}));
+  const spare = pool.filter(id => !chosen.includes(id));
+  let k = 0;
+  return chosen.map(id => id ? {id, auto:false} : {id:spare.length ? spare[k++ % spare.length] : pool[k++ % pool.length], auto:true});
+}
 export const CATEGORIES = ['Weddings', 'Pre-Wedding', 'Baby Shower', 'Films', 'Portraits', 'Events'];
 export const EVENTS = ['Wedding', 'Pre-wedding shoot', 'Engagement', 'Reception', 'Baby shower', 'Other celebration'];
 

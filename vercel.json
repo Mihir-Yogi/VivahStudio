@@ -5,7 +5,12 @@
       "root": "client",
       "framework": "nextjs",
       "bindings": [
-        { "type": "service", "service": "server", "format": "url", "env": "API_URL" }
+        {
+          "type": "service",
+          "service": "server",
+          "format": "url",
+          "env": "API_URL"
+        }
       ]
     },
     "server": {
@@ -14,7 +19,23 @@
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": { "service": "server" } },
-    { "source": "/(.*)", "destination": { "service": "client" } }
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "server"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "client"
+      }
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/reminders",
+      "schedule": "30 14 * * *"
+    }
   ]
 }

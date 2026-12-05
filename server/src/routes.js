@@ -6,9 +6,10 @@ import path from 'node:path';
 import {OAuth2Client} from 'google-auth-library';
 import {del as blobDel} from '@vercel/blob';
 import {handleUpload} from '@vercel/blob/client';
-import {SAMPLES, SLOTS, CATEGORIES, EVENTS, typeOf, extOf, view, srcOf, thumbOf, iso, mins, slotsOf, DAY,
+import {SAMPLES, SLOTS, fillShowcase, byNewest, CATEGORIES, EVENTS, typeOf, extOf, view, srcOf, thumbOf, iso, mins, slotsOf, DAY,
   sampleCalendar, normalizeCalendar, publicReview} from '@vivah/shared';
 import {broadcast, eventsHandler} from './events.js';
+import {whatsappRoutes} from './whatsapp.js';
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/, HM_RE = /^\d{2}:\d{2}$/;
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
@@ -18,7 +19,26 @@ const changed = (req, scope = 'media') => broadcast(req.get('x-client-id'), scop
 const h = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const bad = (res, error, code = 400) => res.status(code).json({error});
 
-export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClientId = '', blob = false, live = true, keyRequired = false}) {
+/* scrypt password hashes: scrypt$N$r$p$salt$hash (salt and hash in base64url) */
+export const HASH_N = 32768, HASH_R = 8, HASH_P = 1;
+const scryptAsync = (pw, salt, len, o) => new Promise((ok, no) => crypto.scrypt(pw, salt, len, {...o, maxmem:256 * 1048576}, (e, k) => e ? no(e) : ok(k)));
+export async function hashPassword(pw) {
+  const salt = crypto.randomBytes(16), key = await scryptAsync(pw.normalize('NFKC'), salt, 32, {N:HASH_N, r:HASH_R, p:HASH_P});
+  return ['scrypt', HASH_N, HASH_R, HASH_P, salt.toString('base64url'), key.toString('base64url')].join('$');
+}
+function parseHash(s) {
+  const m = /^scrypt\$(\d+)\$(\d+)\$(\d+)\$([A-Za-z0-9_-]{16,})\$([A-Za-z0-9_-]{32,})$/.exec(String(s || '').trim());
+  if (!m) return null;
+  const [N, r, p] = [+m[1], +m[2], +m[3]];
+  if (N < 16384 || N > 1048576 || (N & (N - 1)) || r < 1 || r > 32 || p < 1 || p > 16) return null;
+  return {N, r, p, salt:Buffer.from(m[4], 'base64url'), key:Buffer.from(m[5], 'base64url')};
+}
+async function verifyHash(pw, h) {
+  const k = await scryptAsync(pw.normalize('NFKC'), h.salt, h.key.length, {N:h.N, r:h.r, p:h.p});
+  return crypto.timingSafeEqual(k, h.key);
+}
+
+export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploadMb, googleClientId = '', blob = false, live = true, keyRequired = false}) {
   // reviews can only be written from a signed-in Google account (the rest of the site needs no sign-in)
   const google = googleClientId ? new OAuth2Client(googleClientId) : null;
   // the website sends the access token from Google's sign-in window; Google tells us whose it is
@@ -77,8 +97,14 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
      The studio signs in once with the ADMIN_KEY password and gets a signed pass (no password
      travels with each request). Passes expire on their own, and changing ADMIN_KEY ends them all.
      Five wrong passwords from one place lock sign-in there for 15 minutes. */
-  const keyBuf = adminKey ? Buffer.from(adminKey) : null;
-  const secret = adminKey ? crypto.createHash('sha256').update('vivah-admin-session:' + adminKey).digest() : null;
+  // the password can be given as ADMIN_PASSWORD_HASH (a scrypt hash: `npm run hash-password -w server`)
+  // so the plain password is stored nowhere, or as ADMIN_KEY (plain text in the host's encrypted settings)
+  const hashed = parseHash(adminHash);
+  if (adminHash && !hashed) console.error('ADMIN_PASSWORD_HASH is not a valid hash — run: npm run hash-password -w server');
+  // (a broken hash keeps the admin locked rather than open)
+  const keyBuf = adminHash ? Buffer.from(adminHash) : adminKey ? Buffer.from(adminKey) : null;
+  if (!hashed && adminKey && adminKey.length < 12) console.warn('ADMIN_KEY is short — use 12+ characters (a long passphrase is best)');
+  const secret = keyBuf ? crypto.createHash('sha256').update('vivah-admin-session:' + keyBuf.toString()).digest() : null;
   const sign = exp => crypto.createHmac('sha256', secret).update(String(exp)).digest('base64url');
   const makePass = hours => { const exp = Date.now() + hours * 3600e3; return {token:`${exp}.${sign(exp)}`, expires:exp}; };
   const passOk = t => {
@@ -88,12 +114,16 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
   // compare hashes so the check takes the same time whatever the length of the guess
-  const keyMatches = k => {
-    const a = crypto.createHash('sha256').update(String(k || '')).digest(), b = crypto.createHash('sha256').update(keyBuf).digest();
+  const keyMatches = async k => {
+    const guess = typeof k === 'string' ? k.slice(0, 256) : '';
+    if (adminHash) return !!hashed && verifyHash(guess, hashed);
+    const a = crypto.createHash('sha256').update(guess).digest(), b = crypto.createHash('sha256').update(keyBuf).digest();
     return crypto.timingSafeEqual(a, b);
   };
   const fails = new Map(); // ip -> {n, until}
   const LOCK_MIN = 15, MAX_TRIES = 5;
+  // wrong passwords from everywhere together: a guesser spread over many addresses is slowed down too
+  let allFails = [];
   function requireAdmin(req, res, next) {
     // on the live site a password is a must: without one, the admin stays locked
     if (!keyBuf) return keyRequired ? bad(res, 'Set ADMIN_KEY in the Vercel project to open the admin', 503) : next();
@@ -109,7 +139,11 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     if (!keyBuf) return keyRequired ? bad(res, 'The admin password (ADMIN_KEY) is not set up yet.', 503) : res.json({token:null});
     const ip = req.ip || '', f = fails.get(ip) || {n:0, until:0}, now = Date.now();
     if (f.until > now) return bad(res, `Too many wrong passwords. Try again in ${Math.ceil((f.until - now) / 60e3)} minutes.`, 429);
-    if (!keyMatches((req.body || {}).password)) {
+    allFails = allFails.filter(t => now - t < LOCK_MIN * 60e3);
+    if (allFails.length >= 100) return bad(res, `Too many wrong passwords. Try again in ${LOCK_MIN} minutes.`, 429);
+    if (!(await keyMatches((req.body || {}).password))) {
+      allFails.push(now);
+      if (fails.size > 5000) fails.clear();
       f.n = f.until && f.until <= now ? 1 : f.n + 1; f.until = 0;
       if (f.n >= MAX_TRIES) { f.until = now + LOCK_MIN * 60e3; f.n = 0; }
       fails.set(ip, f);
@@ -122,7 +156,7 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
   }));
 
   /* ---------- public: website ---------- */
-  api.get('/health', (req, res) => res.json({ok:true, storage:store.kind}));
+  api.get('/health', (req, res) => res.json({ok:true}));
   // live updates need a server that stays up; a serverless function doesn't, so on Vercel
   // the answer is "204 no content", which tells the browser not to keep reconnecting
   api.get('/events', live ? eventsHandler : (req, res) => res.status(204).end());
@@ -132,14 +166,14 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     const media = await store.listMedia(), byId = new Map(media.map(m => [m.id, m]));
     const featured = (await store.getMeta('featured')) || [];
     res.set('Cache-Control', 'no-store');
-    res.json({hero:featured.map(id => byId.get(id)).filter(Boolean).map(view), gallery:media.filter(m => m.inGallery).map(view),
+    res.json({hero:fillShowcase(featured, media).map(s => byId.get(s.id)).filter(Boolean).map(view), gallery:media.filter(m => m.inGallery).sort(byNewest).map(view),
       reviews:(await getReviews()).filter(r => r.show).map(publicReview), googleClientId:googleClientId || null});
   }));
 
-  // the website only needs to know which dates have a request waiting (and a first name to show)
+  // the website only needs to know which dates have a request waiting — never who asked
   api.get('/calendar', h(async (req, res) => {
-    const requests = (await store.listRequests()).filter(r => r.status === 'pending')
-      .map(r => ({id:r.id, date:r.date, status:r.status, name:str(r.name, 80).split(/\s+/)[0]}));
+    const requests = (await store.listRequests()).filter(r => r.status === 'pending' && r.kind !== 'message')
+      .map(r => ({id:r.id, date:r.date, status:r.status}));
     res.set('Cache-Control', 'no-store');
     res.json({calendar:await getCalendar(), requests});
   }));
@@ -149,6 +183,7 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
   const flood = (req, kind, max) => {
     const now = Date.now(), key = kind + (req.ip || ''), hits = (recent.get(key) || []).filter(t => now - t < 10 * 60e3);
     if (hits.length >= max) return true;
+    if (recent.size > 5000) recent.clear();
     hits.push(now); recent.set(key, hits); return false;
   };
 
@@ -157,6 +192,7 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     const b = req.body || {}, name = str(b.name, 80), event = str(b.event, 60), text = str(b.text, 600), rating = Math.round(+b.rating);
     if (str(b.website, 200)) return res.status(201).json({ok:true}); // honeypot field: bots fill it, people never see it
     if (!google) return bad(res, 'Reviews open soon — Google sign-in is not set up yet.', 503);
+    if (flood(req, 'review-try:', 20)) return bad(res, 'Too many tries from here — please try again later.', 429);
     const who = await googleUser(b.accessToken);
     if (!who) return bad(res, 'Please sign in with Google again to send your review.', 401);
     if (!name) return bad(res, 'Please tell us your name.');
@@ -174,6 +210,7 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
   api.post('/requests', h(async (req, res) => {
     const now = Date.now(), ip = req.ip || '', hits = (recent.get(ip) || []).filter(t => now - t < 10 * 60e3);
     if (hits.length >= 8) return bad(res, 'Too many requests — please try again later.', 429);
+    if (recent.size > 5000) recent.clear();
     const b = req.body || {}, date = str(b.date, 10), name = str(b.name, 80), phone = str(b.phone, 20), event = str(b.event, 40), note = str(b.note, 600);
     if (!ISO_RE.test(date) || isNaN(new Date(date + 'T00:00:00'))) return bad(res, 'Please pick a date.');
     if (!name) return bad(res, 'Please tell us your name.');
@@ -182,14 +219,40 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     // past dates can't be booked (a day of slack for visitors in other time zones)
     const y = new Date(now - 864e5);
     if (date < iso(y)) return bad(res, 'Past dates can’t be booked.');
+    if (date > iso(new Date(now + 3 * 366 * 864e5))) return bad(res, 'Please pick a date within the next three years.');
+    const all = await store.listRequests();
+    // a cap on waiting requests, so a flood can't fill the database
+    if (all.filter(r => r.status === 'pending' && r.kind !== 'message').length >= 300) return bad(res, 'We have a lot of requests right now — please call the studio.', 503);
     const cal = await getCalendar();
     if (cal.leave[date] || slotsOf(cal.booked[date]).some(s => s.full)) return bad(res, 'This date is no longer available — please pick another.', 409);
     hits.push(now); recent.set(ip, hits);
     const r = {id:now.toString(36) + crypto.randomBytes(3).toString('hex'), date, status:'pending', created:now, name, phone, event, note};
     await store.insertRequest(r);
     changed(req, 'bookings');
-    res.status(201).json({request:r});
+    res.status(201).json({request:{id:r.id, date:r.date, status:r.status, name:r.name}});
   }));
+
+  // the contact form: a question that isn't a booking yet. It lands in the admin's
+  // Bookings → Requests list, marked as a message, so the studio can reply.
+  api.post('/messages', h(async (req, res) => {
+    const b = req.body || {}, name = str(b.name, 80), contact = str(b.contact, 120), event = str(b.event, 40), note = str(b.message, 1000);
+    if (str(b.website, 200)) return res.status(201).json({ok:true}); // honeypot: bots fill it, people never see it
+    if (!name) return bad(res, 'Please tell us your name.');
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact) ? contact : '';
+    if (!email && contact.replace(/\D/g, '').length < 7) return bad(res, 'Please enter an email address or a phone number we can reach.');
+    if (note.length < 10) return bad(res, 'Please write a little more so we can help.');
+    if (flood(req, 'msg:', 5)) return bad(res, 'Too many messages from here — please try again later.', 429);
+    const all = await store.listRequests();
+    if (all.filter(r => r.kind === 'message' && r.status === 'pending').length >= 300) return bad(res, 'The inbox is full right now — please call the studio.', 503);
+    const now = Date.now();
+    await store.insertRequest({id:now.toString(36) + crypto.randomBytes(3).toString('hex'), kind:'message', date:'', status:'pending', created:now,
+      name, phone:email ? '' : contact, email, event:EVENTS.includes(event) ? event : '', note});
+    changed(req, 'bookings');
+    res.status(201).json({ok:true});
+  }));
+
+  // WhatsApp for the studio: questions answered from the live calendar, evening-before reminders
+  const whatsapp = whatsappRoutes(api, {store, getCalendar});
 
   /* ---------- media manager (admin) ---------- */
   const admin = express.Router();
@@ -217,9 +280,13 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
   admin.post('/blob-upload', h(async (req, res) => {
     if (!blob) return bad(res, 'Uploads are stored on this server', 400);
     const out = await handleUpload({body:req.body, request:req,
-      onBeforeGenerateToken:async () => ({
+      onBeforeGenerateToken:async pathname => {
+        // only plain file names inside media/ (what the media manager sends)
+        if (!/^media\/[A-Za-z0-9._-]{1,120}$/.test(pathname) || pathname.includes('..')) throw new Error('Bad upload name');
+        return {
         allowedContentTypes:['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime', 'video/ogg'],
-        maximumSizeInBytes:maxUploadMb * 1048576, addRandomSuffix:true})});
+        maximumSizeInBytes:maxUploadMb * 1048576, addRandomSuffix:true};
+      }});
     res.json(out);
   }));
   // …then tells us where it landed
@@ -270,7 +337,7 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     if (it.thumbUrl) await blobDel(it.thumbUrl).catch(e => console.error('blob delete', e));
   }
   const thumbUpload = multer({
-    storage:blob ? multer.memoryStorage() : multer.diskStorage({destination:uploadsDir, filename:(req, f, cb) => cb(null, 'thumb-' + newId() + '.jpg')}),
+    storage:blob ? multer.memoryStorage() : multer.diskStorage({destination:uploadsDir, filename:(req, f, cb) => cb(null, 'thumb-' + newId() + (f.mimetype === 'image/webp' ? '.webp' : f.mimetype === 'image/png' ? '.png' : '.jpg'))}),
     limits:{fileSize:3 * 1048576, files:1},
     fileFilter:(req, f, cb) => cb(null, /^image\/(jpeg|webp|png)$/.test(f.mimetype)),
   });
@@ -362,12 +429,12 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
     const list = req.body && req.body.reviews;
     if (!Array.isArray(list) || list.length > 200) return bad(res, 'reviews must be a list');
     const stored = new Map((await getReviews()).map(r => [r.id, r]));
-    const reviews = list.map(r => ({id:str(r.id, 64) || newId(), name:str(r.name, 80), event:str(r.event, 60), rating:Math.min(5, Math.max(1, Math.round(+r.rating) || 5)),
+    const reviews = list.filter(r => r && typeof r === 'object').map(r => ({id:str(r.id, 64) || newId(), name:str(r.name, 80), event:str(r.event, 60), rating:Math.min(5, Math.max(1, Math.round(+r.rating) || 5)),
       text:str(r.text, 600), show:r.show !== false, ...(r.pending && r.show === false ? {pending:true} : {}),
       ...(r.fresh ? {fresh:true} : {}), ...(r.created ? {created:+r.created || 0} : {}),
       ...(stored.get(r.id)?.google ? {google:stored.get(r.id).google} : {})})).filter(r => r.name && r.text);
     // keep reviews customers sent after the manager loaded its list (it didn't know them yet)
-    const known = new Set(Array.isArray(req.body.known) ? req.body.known : reviews.map(r => r.id));
+    const known = new Set(Array.isArray(req.body.known) ? req.body.known.filter(x => typeof x === 'string') : reviews.map(r => r.id));
     const arrived = (await getReviews()).filter(r => !known.has(r.id) && !reviews.some(x => x.id === r.id));
     reviews.unshift(...arrived);
     await store.setMeta('reviews', reviews);
@@ -376,8 +443,12 @@ export function createApi({store, uploadsDir, adminKey, maxUploadMb, googleClien
   }));
 
   // back to the samples: deletes uploads, requests and calendar changes
-  admin.post('/reset', h(async (req, res) => { await seed(true); changed(req); res.json({ok:true}); }));
+  // (a test-copy tool: never on the live site, where it would wipe real work)
+  admin.post('/reset', h(async (req, res) => {
+    if (keyRequired) return bad(res, 'Not available on the live site', 403);
+    await seed(true); changed(req); res.json({ok:true});
+  }));
 
   api.use('/admin', admin);
-  return {api, seed};
+  return {api, seed, whatsapp};
 }

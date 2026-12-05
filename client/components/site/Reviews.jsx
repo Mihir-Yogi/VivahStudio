@@ -11,7 +11,24 @@ const LOCK = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWi
 const EYE_OFF = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7a9.700 9.700 0 0 0 5.400-1.600" /></svg>;
 const BOLT = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>;
 
-export default function Reviews() {
+const HUES = [[200, 16, 46], [232, 199, 112], [143, 214, 165], [244, 241, 234], [255, 143, 160]];
+const initials = n => n.split(/[\s&]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+// the same cards the script draws, rendered on the server so the words are in the page itself
+function ServerCard({r, i}) {
+  const [a, b, c] = HUES[i % HUES.length];
+  return (
+    <figure className="rv-card" style={{'--h': `${a},${b},${c}`}}>
+      <div className="rv-top"><span className="rv-q" aria-hidden="true">“</span>
+        <span className="rv-st" aria-label={`${r.rating} out of 5`}>{'★'.repeat(r.rating)}<i>{'★'.repeat(5 - r.rating)}</i></span></div>
+      <blockquote>{r.text}</blockquote>
+      <figcaption><span className="rv-av">{initials(r.name)}</span><span><b>{r.name}</b><em>{(r.event || '').toUpperCase()}
+        {r.verified ? <span className="rv-vf">✓ VERIFIED</span> : null}</em></span></figcaption>
+    </figure>
+  );
+}
+
+export default function Reviews({reviews = []}) {
   return (
     <section id="reviews" aria-labelledby="revTitle">
       <div className="rv-head">
@@ -28,7 +45,9 @@ export default function Reviews() {
           <p className="rv-count" id="rvCount" />
         </div>
       </div>
-      <div className="rv-rows" id="rvRows" />
+      <div className="rv-rows" id="rvRows">
+        {reviews.length ? <div className="rv-deck"><div className="rv-set">{reviews.slice(0, 12).map((r, i) => <ServerCard key={r.id} r={r} i={i} />)}</div></div> : null}
+      </div>
       <div className="rv-ctrl">
         <button className="pill rv-arrow" id="rvPrev" type="button" aria-label="Previous reviews">←</button>
         <span className="rv-hint" id="rvHint">DRAG OR USE THE ARROWS TO EXPLORE</span>

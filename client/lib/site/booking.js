@@ -116,10 +116,8 @@ export function startBooking({calendar, requests, gsap:G, ScrollTrigger, signal}
       else if (st === 'part') p.innerHTML = head + `<p class="cp-txt">Part of this day is already booked (<b>${slotsOf(calData.booked[k]).map(slotText).join(', ')}</b>). The rest of the day is open — send a request and we'll call you to work out the timing.</p>` + formHTML();
       else if (st === 'booked') p.innerHTML = head + `<p class="cp-txt">This date is already booked — we cover one celebration a day so every family gets our whole team. The nearest open dates:</p>` + chips(sel);
       else if (st === 'leave') p.innerHTML = head + `<p class="cp-txt">The studio is closed on this day${calData.leave[k] ? ` (${esc(calData.leave[k]).toLowerCase()})` : ''}. The nearest open dates:</p>` + chips(sel);
-      else if (st === 'req') {
-        const r = reqs.find(x => x.date === k && x.status === 'pending');
-        p.innerHTML = head + `<p class="cp-txt">A booking request for this date is waiting for the studio's reply${r ? ` (from <b>${esc(r.name)}</b>)` : ''}. Want a backup date?</p>` + chips(sel);
-      } else p.innerHTML = head + `<p class="cp-txt">${isToday(sel) ? 'It is too late to book anything for today.' : 'This date has passed — past dates can\'t be booked.'} Pick an upcoming date:</p>` + chips(today);
+      else if (st === 'req') p.innerHTML = head + `<p class="cp-txt">A booking request for this date is waiting for the studio's reply. Want a backup date?</p>` + chips(sel);
+      else p.innerHTML = head + `<p class="cp-txt">${isToday(sel) ? 'It is too late to book anything for today.' : 'This date has passed — past dates can\'t be booked.'} Pick an upcoming date:</p>` + chips(today);
     }
     p.querySelectorAll('.chip').forEach(c => c.onclick = () => jump(parseISO(c.dataset.date)));
     const f = p.querySelector('form'); if (f) f.onsubmit = sendRequest;
@@ -137,7 +135,7 @@ export function startBooking({calendar, requests, gsap:G, ScrollTrigger, signal}
     let r;
     try { ({request:r} = await api('/requests', {method:'POST', body:{date:iso(sel), name:v.name, phone:v.phone, event:v.event, note:v.note}})); }
     catch (x) { btn.disabled = false; btn.textContent = 'TRY AGAIN'; if (x.status && x.status !== 500) err(x.message); return; }
-    reqs = [...reqs, {id:r.id, date:r.date, status:r.status, name:r.name.split(/\s+/)[0]}];
+    reqs = [...reqs, {id:r.id, date:r.date, status:r.status}];
     const p = $('calPanel');
     p.innerHTML = `<div class="cp-ok"><svg viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25"/><path d="M16 28l7.5 7.5L39 20"/></svg>
       <span class="tag req">REQUEST SENT</span>

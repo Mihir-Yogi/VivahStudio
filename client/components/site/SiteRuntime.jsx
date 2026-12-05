@@ -20,9 +20,9 @@ export default function SiteRuntime({site, booking}) {
     const ac = new AbortController(), signal = ac.signal, parts = [];
     let alive = true;
     (async () => {
-      const [{gsap}, {ScrollTrigger}, {startHero}, {startLightbox}, {startGallery}, {startBooking}, {startReviews}] = await Promise.all([
+      const [{gsap}, {ScrollTrigger}, {startHero}, {startLightbox}, {startGallery}, {startBooking}, {startReviews}, {startArtist}] = await Promise.all([
         import('gsap'), import('gsap/ScrollTrigger'), import('@/lib/site/hero'), import('@/lib/site/lightbox'),
-        import('@/lib/site/gallery'), import('@/lib/site/booking'), import('@/lib/site/reviews')]);
+        import('@/lib/site/gallery'), import('@/lib/site/booking'), import('@/lib/site/reviews'), import('@/lib/site/artist')]);
       gsap.registerPlugin(ScrollTrigger);
       const data = site || await api('/site').catch(() => siteFallback());
       const cal = booking || await api('/calendar').catch(() => ({calendar:{booked:{}, leave:{}}, requests:[]}));
@@ -35,6 +35,7 @@ export default function SiteRuntime({site, booking}) {
       parts.push(hero);
       parts.push(startGallery({items:data.gallery, openLB:lb.openLB, gsap, signal}));
       parts.push(startReviews({reviews:data.reviews || siteFallback().reviews, googleId:data.googleClientId, gsap, ScrollTrigger, signal}));
+      parts.push(startArtist({gsap, signal}));
       parts.push(startBooking({calendar:cal.calendar, requests:cal.requests, gsap, ScrollTrigger, signal}));
     })();
     // the media manager (or another visitor) saved something: show it — but never

@@ -76,18 +76,21 @@ export default function AdminMarkup() {
                 <select className="sel" id="defcat" aria-label="Category for new uploads" />
                 <label className="pill solid">{I.upload} UPLOAD<input type="file" id="file" accept="image/*,video/*" multiple hidden /></label>
               </div>
-              <ul className="howto">
-                <li><b>On website</b> — ticked items show in the website’s gallery.</li>
-                <li><b>Order</b> — drag cards (or use ← →) to change the order on the website.</li>
-                <li><b>☆ Homepage</b> — put an item in the big showcase at the top of the website.</li>
-              </ul>
+              <div className="lib-head">
+                <ul className="howto">
+                  <li><b>On website</b> — switch on to show it in the website’s gallery.</li>
+                  <li><b>☆ Homepage</b> — put it in the big showcase at the top of the website.</li>
+                  <li>New uploads always appear <b>first</b>.</li>
+                </ul>
+                <div className="sortsw" id="libSort" role="group" aria-label="Order"><button type="button" data-s="new">Newest first</button><button type="button" data-s="old">Oldest first</button></div>
+              </div>
               <div className="lib" id="lib" />
               <p className="foot-note" id="usage" />
               <span className="demo" id="storageTag" hidden />
             </div>
 
             <div className="sub" data-subpanel="gallery:featured" hidden>
-              <p className="note lead">This is the showcase visitors see first on the homepage. <b>Spots 1–6 form the grid</b>; tap a spot to choose what goes there, or drag spots to swap them.</p>
+              <p className="note lead">This is the showcase visitors see first on the homepage. <b>Spots 1–6 form the grid</b>; tap a spot to choose what goes there, or drag spots to swap them. Spots marked <b>AUTO</b> show your newest photos until you choose.</p>
               <div className="stage"><div className="fgrid" id="fgrid" /></div>
               <div className="ribbon">
                 <p className="kick">SPOTS 7–8 · THEY SWEEP PAST IN THE OPENING ANIMATION BUT DON’T STAY IN THE GRID</p>
@@ -107,7 +110,7 @@ export default function AdminMarkup() {
             </div>
 
             <div className="sub" data-subpanel="bookings:requests">
-              <p className="note lead">Families ask for a date on the website. <b>Call them</b>, then tap <b>Approve</b> and choose full day or half day — the date turns red on the website.</p>
+              <p className="note lead">Families ask for a date on the website. <b>Call them</b>, then tap <b>Approve</b> and choose full day or half day — the date turns red on the website. Questions from the contact form show here too, marked <b>NEW MESSAGE</b>.</p>
               <div className="rq-tabs" id="rqTabs"><button className="pill solid" data-f="pending">WAITING</button><button className="pill ghost" data-f="all">ALL</button></div>
               <div className="reqs" id="reqs" />
             </div>

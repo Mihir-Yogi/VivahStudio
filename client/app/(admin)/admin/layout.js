@@ -1,6 +1,7 @@
 import './admin.css';
+import {SITE_URL} from '@/lib/seo';
 
-export const metadata = {title: 'VIVAH Studio Admin', robots: {index: false, follow: false}};
+export const metadata = {metadataBase: new URL(SITE_URL), title: 'VIVAH Studio Admin', robots: {index: false, follow: false}};
 export const viewport = {width: 'device-width', initialScale: 1, themeColor: '#0a0a0b'};
 
 export default function AdminLayout({children}) {

@@ -6,3 +6,11 @@ server/data/
 .env
 server/.env
 client/.env.local
+# secrets and local tooling — never commit
+.env*
+!.env.example
+!**/.env.example
+.vercel/
+*.pem
+*.key
+npm-debug.log*
