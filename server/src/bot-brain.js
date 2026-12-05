@@ -1,5 +1,5 @@
 /* =====================================================================
-   WHATSAPP ANSWERS — understands the studio's own questions and answers
+   BOT ANSWERS — understands Mahendra's own questions and answers
    them from the live calendar and requests. No AI service: plain rules.
 
    Understands, in any order or wording:
@@ -13,7 +13,7 @@ import {slotsOf, slotText} from '@vivah/shared';
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-const MAX_LINES = 40; // keeps a reply well inside WhatsApp's 4096-character limit
+const MAX_LINES = 40; // keeps a reply well inside Telegram's 4096-character limit
 
 /* ---------- dates as 'YYYY-MM-DD' strings, counted in the studio's time zone ---------- */
 export const todayIn = (tz, now = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone:tz, year:'numeric', month:'2-digit', day:'2-digit'}).format(now);
@@ -113,7 +113,7 @@ export const NOT_UNDERSTOOD = '🤔 Sorry, I didn’t catch that.';
 export const isGreeting = q => !String(q || '').trim() || /^(hi|hii+|hello|hey|hy|help|menu|start|options|\?|namaste)\b/i.test(String(q).trim());
 
 export const HELP = [
-  '👋 *VIVAH Studio assistant*',
+  '👋 *VIVAH assistant*',
   'Ask me in your own words, for example:',
   '• _tomorrow_ · _today_ · _saturday_',
   '• _do I have anything on 14 feb?_',
@@ -148,7 +148,7 @@ export function answer(text, {calendar, requests, today}) {
   }
   if (/\b(summary|status|overview|update|report)\b/.test(q)) {
     const next = bookedDays[0];
-    return [`📋 *Studio summary — ${nice(today)}*`, '',
+    return [`📋 *Summary — ${nice(today)}*`, '',
       `Today: ${dayLines(dayInfo(today, cal, live)).join(' / ')}`,
       `Tomorrow: ${dayLines(dayInfo(addDays(today, 1), cal, live)).join(' / ')}`,
       next ? `Next booking: ${short(next)} — ${slotsOf(cal.booked[next]).map(s => s.label || 'Booked').join(', ')}` : 'Next booking: none on the calendar',
@@ -197,7 +197,7 @@ export function answer(text, {calendar, requests, today}) {
   }
   if (wantsLeave) {
     const lv = days.filter(d => d.leave);
-    return lv.length ? cap([`🌴 *Leave in ${when.label}*`, ...lv.map(d => `• ${short(d.k)} — ${d.leave}`)]).join('\n') : `No studio leave in ${when.label}.`;
+    return lv.length ? cap([`🌴 *Leave in ${when.label}*`, ...lv.map(d => `• ${short(d.k)} — ${d.leave}`)]).join('\n') : `No leave in ${when.label}.`;
   }
   const busy = days.filter(d => d.busy || d.pending.length);
   if (!busy.length) return `✅ Nothing booked in ${when.label} — every day is free.`;
@@ -212,9 +212,7 @@ export function reminderFor(k, {calendar, requests}) {
   const d = dayInfo(k, cal, requests);
   if (!d.slots.length) return null; // nothing booked: no message
   return {
-    text:[`⏰ *Reminder: booking tomorrow*`, `*${nice(k)}*`, ...dayLines(d, {withFree:false}), '', 'Tap a button below for more, or send _hi_ for the menu.'].join('\n'),
-    // one line for the approved WhatsApp template (templates can't hold line breaks)
-    summary:d.slots.map(s => `${s.full ? 'Full day' : slotText(s)}: ${s.label || 'Booked'}${phoneFor(s, d.approved)}`).join(' | ').replace(/\s+/g, ' ').slice(0, 900),
+    text:[`⏰ *Reminder: booking tomorrow*`, `*${nice(k)}*`, ...dayLines(d, {withFree:false})].join('\n'),
     date:nice(k),
   };
 }
@@ -223,7 +221,7 @@ export function reminderFor(k, {calendar, requests}) {
    TAP-TO-ASK MENUS — "hi" opens a list of options, each showing a live
    preview (e.g. "Tomorrow · Full day: Wedding — Shah"). Tapping one sends
    its id back; every answer ends with quick buttons. Nothing to type.
-   WhatsApp limits: 10 rows, titles 24 chars, descriptions 72, buttons 3 × 20.
+   bot.js turns these into Telegram buttons.
    ===================================================================== */
 const MONTH_NAMES = MONTHS.map(m => m[0].toUpperCase() + m.slice(1));
 const fit = (s, n) => (s = String(s).replace(/[ \t]+/g, ' ').trim()).length > n ? s.slice(0, n - 1) + '…' : s;
@@ -251,8 +249,8 @@ export function menu({calendar, requests, today}) {
   const row = (id, title, description) => ({id, title:fit(oneLine(title), 24), description:fit(oneLine(description), 72)});
   return {
     type:'list',
-    header:{type:'text', text:'VIVAH Studio assistant'},
-    body:{text:`📋 What would you like to see? Tap *Choose* and pick an option.\n_Live from your calendar · ${short(today)}_`},
+    header:{type:'text', text:'VIVAH assistant'},
+    body:{text:`📋 What would you like to see? Tap an option below.\n_Live from your calendar · ${short(today)}_`},
     footer:{text:'Tip: you can also type a date, e.g. 14 feb'},
     action:{button:'Choose', sections:[
       {title:'Bookings', rows:[
@@ -263,7 +261,7 @@ export function menu({calendar, requests, today}) {
         row('nextweek', '➡️ Next week', nBooked(count(addDays(monday, 7), addDays(monday, 13)))),
         row('months', '📆 Pick a month', 'See any month’s bookings'),
       ]},
-      {title:'Studio', rows:[
+      {title:'More', rows:[
         row('free', '✅ Free dates', `${free30} free day${free30 === 1 ? '' : 's'} in the next 30 days`),
         row('requests', '⏳ Requests waiting', pending ? `${pending} waiting for your call` : 'All caught up'),
         row('messages', '💬 New messages', msgs ? `${msgs} from the contact form` : 'No new messages'),
@@ -287,10 +285,8 @@ export function monthsMenu({calendar, today}) {
   return {type:'list', body:{text:'📆 Which month would you like to see?'}, action:{button:'Pick a month', sections:[{title:'Months', rows}]}};
 }
 
-// quick buttons under every answer (WhatsApp allows up to 3)
-const BUTTON = {menu:'📋 Menu', tomorrow:'🌙 Tomorrow', next:'⏭️ Next booking', requests:'⏳ Requests', today:'📅 Today', months:'📆 Pick a month'};
-export const quickButtons = (text, ids = ['menu', 'tomorrow', 'next']) =>
-  ({type:'button', body:{text:fit(text, 1024)}, action:{buttons:ids.slice(0, 3).map(id => ({type:'reply', reply:{id, title:BUTTON[id]}}))}});
+// quick buttons under every answer
+export const BUTTON = {menu:'📋 Menu', tomorrow:'🌙 Tomorrow', next:'⏭️ Next booking', requests:'⏳ Requests', today:'📅 Today', months:'📆 Pick a month'};
 // the buttons that make sense after an answer (never the one just shown)
 export const followUps = id => ({tomorrow:['menu', 'next', 'today'], next:['menu', 'tomorrow', 'requests'], requests:['menu', 'tomorrow', 'next'],
   months:['menu', 'months', 'next']}[id] || (/^m:/.test(id) ? ['menu', 'months', 'next'] : ['menu', 'tomorrow', 'next']));
