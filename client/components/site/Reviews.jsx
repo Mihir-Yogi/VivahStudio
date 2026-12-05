@@ -11,7 +11,8 @@ const LOCK = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWi
 const EYE_OFF = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7a9.700 9.700 0 0 0 5.400-1.600" /></svg>;
 const BOLT = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>;
 
-const HUES = [[200, 16, 46], [232, 199, 112], [143, 214, 165], [244, 241, 234], [255, 143, 160]];
+// each card's accent; all but red follow the theme (see the colours at the top of site.css)
+const HUES = [[200, 16, 46], ['var(--gold-rgb)'], ['var(--green-rgb)'], ['var(--ink-rgb)'], ['var(--pink-rgb)']];
 const initials = n => n.split(/[\s&]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
 // the same cards the script draws, rendered on the server so the words are in the page itself
@@ -23,9 +24,9 @@ const GoogleVerified = () => (
 );
 
 function ServerCard({r, i}) {
-  const [a, b, c] = HUES[i % HUES.length];
+  const hue = HUES[i % HUES.length].join(',');
   return (
-    <figure className="rv-card" style={{'--h': `${a},${b},${c}`}}>
+    <figure className="rv-card" style={{'--h': hue}}>
       <div className="rv-top"><span className="rv-q" aria-hidden="true">“</span>
         <span className="rv-st" aria-label={`${r.rating} out of 5`}>{'★'.repeat(r.rating)}<i>{'★'.repeat(5 - r.rating)}</i></span></div>
       <blockquote>{r.text}</blockquote>

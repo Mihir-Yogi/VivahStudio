@@ -1,4 +1,5 @@
-/* Header for the website's inner pages (privacy policy…): logo home and the main sections. */
+/* Header for the website's inner pages (privacy policy…): logo home, the main sections and the light/dark switch. */
+import ThemeToggle from './ThemeToggle';
 const LOGO = <svg viewBox="0 0 22 18" aria-hidden="true"><path d="M11 0l11 18h-6.200L11 9.600 6.200 18H0z" /></svg>;
 
 export default function PageHeader() {
@@ -11,6 +12,7 @@ export default function PageHeader() {
         <a href="/#reviews">Reviews</a>
         <a href="/#artist">Contact</a>
         <a href="/#booking" className="pg-cta">Book a date</a>
+        <ThemeToggle />
       </nav>
     </header>
   );

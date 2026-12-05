@@ -5,6 +5,7 @@ import {CATEGORIES} from '@vivah/shared';
 import {STUDIO} from '@/lib/studio';
 import {contactWays} from '@/lib/profile';
 import CookieSettings from './CookieSettings';
+import ThemeToggle from './ThemeToggle';
 
 const LOGO = <svg viewBox="0 0 22 18" aria-hidden="true"><path d="M11 0l11 18h-6.200L11 9.600 6.200 18H0z" /></svg>;
 const ARROW = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
@@ -61,7 +62,7 @@ export default function SiteFooter({profile}) {
       <div className="sf-base">
         <span>© {year} {STUDIO.name.toUpperCase()} · ALL RIGHTS RESERVED</span>
         <span className="sf-own">ALL PHOTOGRAPHS &amp; FILMS ARE THE PROPERTY OF {STUDIO.name.toUpperCase()}</span>
-        <span className="sf-legal"><a href="/privacy">PRIVACY POLICY</a><CookieSettings /><a href="#" className="sf-top">BACK TO TOP ↑</a></span>
+        <span className="sf-legal"><a href="/privacy">PRIVACY POLICY</a><CookieSettings /><ThemeToggle variant="text" /><a href="#" className="sf-top">BACK TO TOP ↑</a></span>
       </div>
     </footer>
   );

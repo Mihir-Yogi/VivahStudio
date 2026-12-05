@@ -2,6 +2,7 @@
    live site). It keeps the studio's look and points visitors back to the work. */
 import './not-found.css';
 import {fontVars} from '@/lib/fonts';
+import {THEME_BOOT} from '@/lib/site/theme';
 
 export const metadata = {
   title: 'Page not found · VIVAH',
@@ -13,8 +14,8 @@ const LOGO = <svg viewBox="0 0 22 18" aria-hidden="true"><path d="M11 0l11 18h-6
 
 export default function GlobalNotFound() {
   return (
-    <html lang="en" className={fontVars}>
-      <head />
+    <html lang="en" className={fontVars} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{__html: THEME_BOOT}} /></head>
       <body>
         <header className="nf-top"><a className="nf-logo" href="/">{LOGO}VIVAH</a></header>
         <main className="nf">

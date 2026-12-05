@@ -1,4 +1,6 @@
-:root{--bg:#0a0a0b;--ink:#f4f1ea;--mid:#8d8b86;--line:rgba(244,241,234,.14);--line2:rgba(244,241,234,.28)}
+:root{color-scheme:dark;--bg:#0a0a0b;--ink:#f4f1ea;--mid:#8d8b86;--line:rgba(244,241,234,.14);--line2:rgba(244,241,234,.28)}
+/* the visitor's light theme (see lib/site/theme.js) */
+html[data-theme="light"]{color-scheme:light;--bg:#f3efe7;--ink:#16140f;--mid:#625d55;--line:rgba(22,20,15,.13);--line2:rgba(22,20,15,.26)}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:var(--bg)}
 html{overflow-x:hidden;overscroll-behavior-x:none}

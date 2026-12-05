@@ -1,4 +1,5 @@
 import {HEADLINE_START} from '@/lib/site/heroStart';
+import ThemeToggle from './ThemeToggle';
 
 /* The sticky first screen: headline, 3D card canvas, header and footer bar. */
 export default function Stage({hasGallery = true}) {
@@ -20,7 +21,7 @@ export default function Stage({hasGallery = true}) {
           <canvas id="glf" aria-hidden="true" />
           <header className="top">
             <a className="logo" href="#"><svg viewBox="0 0 22 18"><path d="M11 0l11 18h-6.200L11 9.600 6.200 18H0z" /></svg>VIVAH</a>
-            <nav className="acts"><a href="#booking"><i />LET&apos;S TALK</a>{hasGallery ? <a href="#gallery">GALLERY<b /></a> : null}</nav>
+            <nav className="acts"><a href="#booking"><i />LET&apos;S TALK</a>{hasGallery ? <a href="#gallery">GALLERY<b /></a> : null}<ThemeToggle /></nav>
           </header>
           <footer className="bot">
             <p>Timeless photography and cinematic films for weddings, baby showers and life&apos;s most precious celebrations.</p>
