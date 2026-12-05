@@ -42,6 +42,9 @@ export function startReviews({reviews, googleId, gsap, ScrollTrigger, signal}) {
     mount(true);
   }});
   mount();
+  // no reviews yet and no way to write one: the section isn't shown at all
+  const sec = document.getElementById('reviews');
+  if (sec) sec.style.display = !googleId && !list.length ? 'none' : '';
   signal.addEventListener('abort', () => ac.abort(), {once:true});
   return {destroy() { form.destroy(); part.destroy(); ac.abort(); }};
 }
@@ -482,7 +485,8 @@ function startReviewForm({G, signal, googleId, onPosted}) {
     busy = true; measure(); setX(max); wrap.classList.add('ok'); label.textContent = 'Verified';
     setTimeout(() => signedIn(token, p), A ? 650 : 0);
   }
-  if (!googleId) wrap.outerHTML = '<p class="rv-gsoon">Reviews open soon.</p>';
+  // Google sign-in isn't set up: no half-working form — the "share your story" part stays out of sight
+  if (!googleId) { const box = panel.closest('.rv-write'); if (box) box.style.display = 'none'; }
   else {
     const back = takeGoogleReturn();
     // right back to the review form (again a moment later, once the photos above have their height)

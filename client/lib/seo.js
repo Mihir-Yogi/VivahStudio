@@ -2,6 +2,7 @@
    SITE_URL: set NEXT_PUBLIC_SITE_URL (e.g. https://vivahstudio.in) once you have your own
    domain; until then Vercel's production address is used automatically. */
 import {STUDIO, ARTIST} from './studio';
+import {cleanProfile, youtubeWatch, youtubeThumb} from '@vivah/shared';
 
 const raw = process.env.NEXT_PUBLIC_SITE_URL
   || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')
@@ -9,9 +10,9 @@ const raw = process.env.NEXT_PUBLIC_SITE_URL
 export const SITE_URL = raw.replace(/\/+$/, '');
 
 export const SEO = {
-  title: 'VIVAH Studio — Wedding & Baby Shower Photography and Films',
-  description: 'Timeless wedding, pre-wedding and baby shower photography and cinematic films by VIVAH Studio. Explore our portfolio and check your date online.',
-  keywords: ['wedding photography', 'wedding photographer', 'pre-wedding shoot', 'baby shower photography', 'cinematic wedding films', 'portrait photography', 'event photography', 'VIVAH Studio'],
+  title: 'VIVAH by Mahendra Yogi — Wedding & Baby Shower Photography and Films',
+  description: 'Wedding, pre-wedding, baby shower and family function photography and films by Mahendra Yogi (VIVAH). See the work, watch the films and check your date online.',
+  keywords: ['wedding photography', 'wedding photographer', 'pre-wedding shoot', 'baby shower photography', 'wedding films', 'event photography', 'Mahendra Yogi', 'Mahendrabhai Yogi', 'VIVAH photography'],
 };
 
 // Open Graph details for one page (the share picture itself comes from opengraph-image.js)
@@ -22,9 +23,11 @@ export const og = (path, title, description) => ({
 // structured data for search engines, safe to put inside a <script> tag
 export const jsonLd = data => ({__html: JSON.stringify(data).replace(/</g, '\\u003c')});
 
-export function organizationLd() {
-  const sameAs = [STUDIO.instagram && `https://instagram.com/${STUDIO.instagram.replace(/^@/, '')}`, STUDIO.youtube].filter(Boolean);
-  const contact = STUDIO.phone || STUDIO.email;
+// contact details come from the admin (Contact tab)
+const sameAsOf = p => [p.instagram && `https://instagram.com/${p.instagram}`, p.youtube].filter(Boolean);
+export function organizationLd(profile) {
+  const P = cleanProfile(profile), sameAs = sameAsOf(P);
+  const contact = P.phone || P.email;
   return {
     '@context': 'https://schema.org',
     '@type': ['Organization', 'ProfessionalService'],
@@ -37,11 +40,11 @@ export function organizationLd() {
     slogan: 'The art of capturing every emotion',
     knowsAbout: ['Wedding photography', 'Pre-wedding photography', 'Baby shower photography', 'Cinematic wedding films', 'Portrait photography', 'Event photography'],
     ...(sameAs.length ? {sameAs} : {}),
-    ...(STUDIO.city ? {address: {'@type': 'PostalAddress', addressLocality: STUDIO.city}, areaServed: STUDIO.city} : {}),
-    ...(STUDIO.phone ? {telephone: STUDIO.phone} : {}),
-    ...(STUDIO.email ? {email: STUDIO.email} : {}),
+    ...(P.city ? {address: {'@type': 'PostalAddress', addressLocality: P.city}, areaServed: P.city} : {}),
+    ...(P.phone ? {telephone: P.phone} : {}),
+    ...(P.email ? {email: P.email} : {}),
     ...(contact ? {contactPoint: {'@type': 'ContactPoint', contactType: 'customer service',
-      ...(STUDIO.phone ? {telephone: STUDIO.phone} : {}), ...(STUDIO.email ? {email: STUDIO.email} : {})}} : {}),
+      ...(P.phone ? {telephone: P.phone} : {}), ...(P.email ? {email: P.email} : {})}} : {}),
   };
 }
 
@@ -51,14 +54,19 @@ export const websiteLd = () => ({
 });
 
 // the photographer, once his name is filled in (lib/studio.js → ARTIST)
-export function personLd() {
+export function personLd(profile) {
   if (!ARTIST.name.trim()) return null;
+  const P = cleanProfile(profile), sameAs = sameAsOf(P);
   return {
     '@context': 'https://schema.org', '@type': 'Person', '@id': `${SITE_URL}/#artist`,
     name: ARTIST.name.trim(), ...(ARTIST.fullName ? {alternateName: ARTIST.fullName} : {}), jobTitle: ARTIST.role || 'Photographer', url: `${SITE_URL}/#artist`,
     worksFor: {'@id': `${SITE_URL}/#organization`},
     ...(ARTIST.portrait ? {image: `${SITE_URL}${ARTIST.portrait}`} : {}),
     knowsAbout: ['Wedding photography', 'Cinematic wedding films', 'Baby shower photography'],
+    ...(sameAs.length ? {sameAs} : {}),
+    // his films on YouTube, so search engines can list them with his name
+    ...(P.videos.length ? {subjectOf: P.videos.map(v => ({'@type': 'VideoObject', name: v.title || `Film by ${ARTIST.name.trim()}`,
+      description: v.title || `A film by ${ARTIST.name.trim()}`, thumbnailUrl: youtubeThumb(v.id), url: youtubeWatch(v.id), embedUrl: `https://www.youtube-nocookie.com/embed/${v.id}`}))} : {}),
   };
 }
 

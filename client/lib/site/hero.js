@@ -241,7 +241,9 @@ void main(){
   // the headline, ribbon and grid only start once it is done
   let trackH = 0;
   const TOUCH = matchMedia('(pointer: coarse)').matches;
-  const setTrack = () => { $('track').style.height = `${INTRO.vh + Math.round((TOUCH ? 520 : 900) * P_END)}vh`; trackH = $('track').offsetHeight; };
+  // no photos or films chosen yet: only the headline plays, so the scroll is much shorter (no empty stretch)
+  const SPAN = cards.length ? (TOUCH ? 520 : 900) : (TOUCH ? 230 : 380);
+  const setTrack = () => { $('track').style.height = `${INTRO.vh + Math.round(SPAN * P_END)}vh`; trackH = $('track').offsetHeight; };
   let target = 0, p = 0, frozen = false;
   const readScroll = () => {
     const d = INTRO.vh * innerHeight / 100;
@@ -301,11 +303,11 @@ void main(){
     el.cap.style.transform = `translate(-50%,calc(-50% + ${rise * 34}vh))`;
     const intro = 1 - span(pp, 0, .05);
     el.glow.style.opacity = intro;
-    el.rule.style.transform = `scaleX(${cols === 2 ? 0 : ease(span(pp, SETTLE - .14, SETTLE))})`; // 3-row phone grid has no middle gap
+    el.rule.style.transform = `scaleX(${cols === 2 || !cards.length ? 0 : ease(span(pp, SETTLE - .14, SETTLE))})`; // 3-row phone grid has no middle gap
     // explore button sits just under the grid once it has settled
     const g = grid(0);
     el.explore.style.top = `${H / 2 + g.gh / g.vh * H / 2 + Math.max(22, H * .04)}px`;
-    el.explore.classList.toggle('show', pp > SETTLE - .004);
+    el.explore.classList.toggle('show', cards.length > 0 && pp > SETTLE - .004);
     const pr = span(pp, RIB_A, RIB_B), head = mix(0, PATH_L + cards.length * STEP, pr);
     for (const c of cards) {
       const s = head - c.i * STEP, end = PATH_L - CARD_W;

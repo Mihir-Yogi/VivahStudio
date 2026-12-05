@@ -6,8 +6,9 @@ import path from 'node:path';
 import {OAuth2Client} from 'google-auth-library';
 import {del as blobDel} from '@vercel/blob';
 import {handleUpload} from '@vercel/blob/client';
-import {SAMPLES, SLOTS, fillShowcase, byNewest, CATEGORIES, EVENTS, typeOf, extOf, view, srcOf, thumbOf, iso, mins, slotsOf, DAY,
-  sampleCalendar, normalizeCalendar, publicReview} from '@vivah/shared';
+import {SLOTS, fillShowcase, byNewest, CATEGORIES, EVENTS, typeOf, extOf, view, srcOf, thumbOf, iso, mins, slotsOf, DAY,
+  normalizeCalendar, publicReview, cleanProfile, youtubeId, youtubeWatch} from '@vivah/shared';
+import {removeDemo} from './remove-demo.js';
 import {broadcast, eventsHandler} from './events.js';
 import {whatsappRoutes} from './whatsapp.js';
 
@@ -54,21 +55,12 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
   const api = express.Router();
 
   /* ---------- data helpers ---------- */
-  async function seed(force = false) {
-    if (!force && await store.getMeta('seeded')) return;
-    if (force) {
-      const urls = (await store.listMedia()).flatMap(m => [m.blob ? m.url : '', m.thumbUrl || '']).filter(Boolean);
-      await store.clearAll();
-      if (urls.length) await blobDel(urls).catch(e => console.error('blob delete', e));
-      if (!blob) for (const f of await fs.readdir(uploadsDir).catch(() => [])) if (f !== '.gitkeep') await fs.rm(path.join(uploadsDir, f), {force:true});
-    }
-    for (const it of SAMPLES) await store.insertMedia({...it, added:Date.now()});
-    await store.setMeta('featured', SAMPLES.map(x => x.id));
-    await store.setMeta('seeded', true);
-  }
+  // the demo content of the first versions is removed once; nothing is ever added in its place
+  let prepared = null;
+  const prepare = () => (prepared ||= removeDemo(store).catch(e => { prepared = null; console.error('demo clean-up', e); }));
   async function getCalendar() {
     const c = await store.getMeta('calendar');
-    if (!c) { const s = sampleCalendar(); await store.setMeta('calendar', s); return s; }
+    if (!c) return {v:2, booked:{}, leave:{}};
     const cal = normalizeCalendar(c);
     if (c.v !== 2) await store.setMeta('calendar', cal);
     return cal;
@@ -78,13 +70,22 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
   // (reviews sent while approval was needed are published the same way)
   const getReviews = async () => ((await store.getMeta('reviews')) || []).filter(r => !r.sample)
     .map(r => r.pending && r.google ? (({pending, ...x}) => ({...x, show:true, fresh:true}))(r) : r);
+  // contact details and YouTube films, as the admin saved them (Contact tab)
+  const getProfile = async () => cleanProfile(await store.getMeta('profile'));
+  // a film's title from YouTube itself, so pasting the link is enough
+  async function youtubeTitle(id) {
+    try {
+      const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(youtubeWatch(id)), {signal:AbortSignal.timeout(4000)});
+      return r.ok ? str((await r.json()).title, 100) : '';
+    } catch { return ''; }
+  }
   async function getFeatured(media) {
     const f = (await store.getMeta('featured')) || [];
     const ids = new Set((media || await store.listMedia()).map(m => m.id));
     return Array.from({length:SLOTS}, (_, i) => ids.has(f[i]) ? f[i] : null);
   }
   const adminView = m => ({id:m.id, title:m.title, category:m.category, type:m.type, src:srcOf(m), inGallery:!!m.inGallery,
-    order:m.order, name:m.name, size:m.size, added:m.added, sample:!!m.url && !m.blob,
+    order:m.order, name:m.name, size:m.size, added:m.added,
     thumb:thumbOf(m) || null, lqip:m.lqip || null, w:m.w || 0, h:m.h || 0});
   async function usage() {
     if (blob) return (await store.listMedia()).reduce((n, m) => n + (m.blob ? m.size || 0 : 0), 0);
@@ -178,8 +179,10 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
     const featured = (await store.getMeta('featured')) || [];
     res.set('Cache-Control', 'no-store');
     res.json({hero:fillShowcase(featured, media).map(s => byId.get(s.id)).filter(Boolean).map(view), gallery:media.filter(m => m.inGallery).sort(byNewest).map(view),
-      reviews:(await getReviews()).filter(r => r.show).map(publicReview), googleClientId:googleClientId || null});
+      reviews:(await getReviews()).filter(r => r.show).map(publicReview), googleClientId:googleClientId || null, profile:await getProfile()});
   }));
+
+  api.get('/profile', h(async (req, res) => { res.set('Cache-Control', 'no-store'); res.json({profile:await getProfile()}); }));
 
   // the website only needs to know which dates have a request waiting — never who asked
   api.get('/calendar', h(async (req, res) => {
@@ -233,7 +236,7 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
     if (date > iso(new Date(now + 3 * 366 * 864e5))) return bad(res, 'Please pick a date within the next three years.');
     const all = await store.listRequests();
     // a cap on waiting requests, so a flood can't fill the database
-    if (all.filter(r => r.status === 'pending' && r.kind !== 'message').length >= 300) return bad(res, 'We have a lot of requests right now — please call the studio.', 503);
+    if (all.filter(r => r.status === 'pending' && r.kind !== 'message').length >= 300) return bad(res, 'There are a lot of requests right now — please try again in a few minutes.', 503);
     const cal = await getCalendar();
     if (cal.leave[date] || slotsOf(cal.booked[date]).some(s => s.full)) return bad(res, 'This date is no longer available — please pick another.', 409);
     hits.push(now); recent.set(ip, hits);
@@ -254,7 +257,7 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
     if (note.length < 10) return bad(res, 'Please write a little more so we can help.');
     if (flood(req, 'msg:', 5)) return bad(res, 'Too many messages from here — please try again later.', 429);
     const all = await store.listRequests();
-    if (all.filter(r => r.kind === 'message' && r.status === 'pending').length >= 300) return bad(res, 'The inbox is full right now — please call the studio.', 503);
+    if (all.filter(r => r.kind === 'message' && r.status === 'pending').length >= 300) return bad(res, 'The inbox is full right now — please try again a little later.', 503);
     const now = Date.now();
     await store.insertRequest({id:now.toString(36) + crypto.randomBytes(3).toString('hex'), kind:'message', date:'', status:'pending', created:now,
       name, phone:email ? '' : contact, email, event:EVENTS.includes(event) ? event : '', note});
@@ -270,7 +273,7 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
   admin.use(requireAdmin);
 
   admin.get('/state', h(async (req, res) => {
-    await seed();
+    await prepare();
     const media = await store.listMedia();
     res.set('Cache-Control', 'no-store');
     res.json({media:media.map(adminView), featured:await getFeatured(media), usage:await usage(), storage:store.kind, uploads:blob ? 'blob' : 'disk'});
@@ -411,7 +414,7 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
         : HM_RE.test(x.from) && HM_RE.test(x.to) && mins(x.to) > mins(x.from) ? {label:str(x.label, 80) || 'Booked', from:x.from, to:x.to} : null).filter(Boolean);
       if (s.length) booked[k] = s;
     }
-    for (const [k, v] of Object.entries(c.leave || {})) if (ISO_RE.test(k)) leave[k] = str(v, 80) || 'Studio leave';
+    for (const [k, v] of Object.entries(c.leave || {})) if (ISO_RE.test(k)) leave[k] = str(v, 80) || 'Leave';
     const cal = {v:2, booked, leave};
     await store.setMeta('calendar', cal);
     changed(req, 'bookings');
@@ -435,6 +438,23 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
     res.json({ok:true});
   }));
 
+  admin.get('/profile', h(async (req, res) => { res.set('Cache-Control', 'no-store'); res.json({profile:await getProfile()}); }));
+  admin.put('/profile', h(async (req, res) => {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const p = cleanProfile(b);
+    // something was typed but isn't usable: say which, instead of quietly dropping it
+    const NAMES = {phone:'phone number', whatsapp:'WhatsApp number', email:'email address', instagram:'Instagram name', youtube:'YouTube channel link'};
+    const wrong = Object.keys(NAMES).filter(k => String(b[k] ?? '').trim() && !p[k]);
+    const links = (Array.isArray(b.videos) ? b.videos : []).filter(v => v && String(v.url || '').trim());
+    const badLink = links.find(v => !youtubeId(v.url));
+    if (wrong.length) return bad(res, `Please check the ${wrong.map(k => NAMES[k]).join(' and the ')}.`);
+    if (badLink) return bad(res, `This isn’t a YouTube video link: ${str(badLink.url, 80)}`);
+    for (const v of p.videos) if (!v.title) v.title = await youtubeTitle(v.id);
+    await store.setMeta('profile', p);
+    changed(req);
+    res.json({profile:p});
+  }));
+
   admin.get('/reviews', h(async (req, res) => { res.set('Cache-Control', 'no-store'); res.json({reviews:await getReviews()}); }));
   admin.put('/reviews', h(async (req, res) => {
     const list = req.body && req.body.reviews;
@@ -453,13 +473,7 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
     res.json({reviews});
   }));
 
-  // back to the samples: deletes uploads, requests and calendar changes
-  // (a test-copy tool: never on the live site, where it would wipe real work)
-  admin.post('/reset', h(async (req, res) => {
-    if (keyRequired) return bad(res, 'Not available on the live site', 403);
-    await seed(true); changed(req); res.json({ok:true});
-  }));
 
   api.use('/admin', admin);
-  return {api, seed, whatsapp};
+  return {api, prepare, whatsapp};
 }

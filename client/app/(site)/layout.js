@@ -6,9 +6,9 @@ const GSC = (process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '').trim();
 
 export const metadata = {
   metadataBase: new URL(SITE_URL),
-  title: {default: SEO.title, template: '%s · VIVAH Studio'},
+  title: {default: SEO.title, template: '%s · VIVAH'},
   description: SEO.description,
-  applicationName: 'VIVAH Studio',
+  applicationName: 'VIVAH',
   keywords: SEO.keywords,
   openGraph: og('/', SEO.title, SEO.description),
   twitter: {card: 'summary_large_image', title: SEO.title, description: SEO.description},

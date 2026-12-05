@@ -1,14 +1,16 @@
 'use client';
 /* "Ask us anything" — a simple contact form for questions that aren't a date booking yet.
-   Messages go to the studio admin (Bookings → Requests), marked MESSAGE. */
+   Messages go to the admin (Bookings → Requests), marked MESSAGE. Phone, email and
+   WhatsApp beside it come from the admin (Contact tab). */
 import {useState} from 'react';
 import {EVENTS} from '@vivah/shared';
 import {api} from '@/lib/api';
-import {STUDIO} from '@/lib/studio';
+import {contactWays} from '@/lib/profile';
 
 const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 
-export default function Contact() {
+export default function Contact({profile}) {
+  const direct = contactWays(profile).filter(w => ['wa', 'call', 'mail'].includes(w.k));
   const [state, setState] = useState({step: 'form', err: '', name: ''});
   async function send(e) {
     e.preventDefault();
@@ -29,13 +31,15 @@ export default function Contact() {
     <section id="contact" aria-labelledby="contactTitle">
       <div className="ct-wrap">
         <div className="ct-intro">
-          <p className="g-kick">VIVAH STUDIO — CONTACT</p>
-          <h2 id="contactTitle">Ask us<br />anything.</h2>
-          <p className="cp-txt">Packages, travel, an idea for your shoot — send a note and the studio will get back to you. Already know your date? <a href="#booking">Check the calendar</a>.</p>
-          {(STUDIO.email || STUDIO.phone) && (
+          <p className="g-kick">VIVAH — CONTACT</p>
+          <h2 id="contactTitle">Ask me<br />anything.</h2>
+          <p className="cp-txt">Packages, travel, an idea for your shoot — send a note and I’ll get back to you. Already know your date? <a href="#booking">Check the calendar</a>.</p>
+          {direct.length > 0 && (
             <ul className="ct-direct">
-              {STUDIO.email && <li><span>EMAIL</span><a href={`mailto:${STUDIO.email}`}>{STUDIO.email}</a></li>}
-              {STUDIO.phone && <li><span>CALL</span><a href={`tel:${STUDIO.phone.replace(/[^\d+]/g, '')}`}>{STUDIO.phone}</a></li>}
+              {direct.map(w => (
+                <li key={w.k}><span>{w.label.toUpperCase()}</span>
+                  <a href={w.href} {...(w.ext ? {target: '_blank', rel: 'noopener noreferrer'} : {})}>{w.k === 'wa' ? 'Message on WhatsApp' : w.text}</a></li>
+              ))}
             </ul>
           )}
         </div>
@@ -44,7 +48,7 @@ export default function Contact() {
             <div className="cp-ok">
               <svg viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25" /><path d="M16 28l7.5 7.5L39 20" /></svg>
               <h3 className="cp-date">Thank you, {state.name}.</h3>
-              <p className="cp-txt">Your message is with the studio. We&apos;ll reply soon on the email or phone number you gave.</p>
+              <p className="cp-txt">Your message has reached me. I&apos;ll reply soon on the email or phone number you gave.</p>
               <button className="pill" type="button" onClick={() => setState({step: 'form', err: '', name: ''})}>SEND ANOTHER MESSAGE</button>
             </div>
           ) : (

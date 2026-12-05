@@ -27,9 +27,9 @@ const store = process.env.MONGODB_URI
   : jsonStore(path.join(ROOT, 'data', 'db.json'));
 await store.init();
 
-const {api, seed, whatsapp} = createApi({store, uploadsDir:UPLOADS, blob:BLOB, live:!ON_VERCEL, keyRequired:ON_VERCEL, adminKey:process.env.ADMIN_KEY || '', adminHash:(process.env.ADMIN_PASSWORD_HASH || '').trim(), maxUploadMb:Number(process.env.MAX_UPLOAD_MB) || 500,
+const {api, prepare, whatsapp} = createApi({store, uploadsDir:UPLOADS, blob:BLOB, live:!ON_VERCEL, keyRequired:ON_VERCEL, adminKey:process.env.ADMIN_KEY || '', adminHash:(process.env.ADMIN_PASSWORD_HASH || '').trim(), maxUploadMb:Number(process.env.MAX_UPLOAD_MB) || 500,
   googleClientId:(process.env.GOOGLE_CLIENT_ID || '').trim()});
-await seed();
+await prepare();
 
 const app = express();
 app.disable('x-powered-by');

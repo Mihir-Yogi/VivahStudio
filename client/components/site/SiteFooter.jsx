@@ -1,23 +1,18 @@
-/* The website's footer: an invitation to book, the studio's work and contact details,
-   and a large wordmark. Contact details come from lib/studio.js (empty ones are hidden).
-   There is deliberately no link to the studio admin here. */
+/* The website's footer: an invitation to book, the work and contact details, and a
+   large wordmark. Contact details come from the admin (Contact tab); empty ones are hidden.
+   There is deliberately no link to the admin here. */
 import {CATEGORIES} from '@vivah/shared';
 import {STUDIO} from '@/lib/studio';
+import {contactWays} from '@/lib/profile';
 import CookieSettings from './CookieSettings';
 
 const LOGO = <svg viewBox="0 0 22 18" aria-hidden="true"><path d="M11 0l11 18h-6.200L11 9.600 6.200 18H0z" /></svg>;
 const ARROW = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
 
-export default function SiteFooter() {
+export default function SiteFooter({profile}) {
   const now = new Date(), year = now.getFullYear();
   const season = now.getMonth() >= 9 ? year + 1 : year; // from October, talk about next year
-  const contact = [
-    STUDIO.email && {label: 'Email', text: STUDIO.email, href: `mailto:${STUDIO.email}`},
-    STUDIO.phone && {label: 'Call', text: STUDIO.phone, href: `tel:${STUDIO.phone.replace(/[^\d+]/g, '')}`},
-    STUDIO.whatsapp && {label: 'WhatsApp', text: 'Message us', href: `https://wa.me/${STUDIO.whatsapp.replace(/\D/g, '')}`, ext: true},
-    STUDIO.instagram && {label: 'Instagram', text: '@' + STUDIO.instagram.replace(/^@/, ''), href: `https://instagram.com/${STUDIO.instagram.replace(/^@/, '')}`, ext: true},
-    STUDIO.youtube && {label: 'YouTube', text: 'Watch our films', href: STUDIO.youtube, ext: true},
-  ].filter(Boolean);
+  const contact = contactWays(profile);
 
   return (
     <footer className="site-foot">
@@ -34,7 +29,7 @@ export default function SiteFooter() {
         <div className="sf-brand">
           <a className="sf-logo" href="/">{LOGO}VIVAH</a>
           <p>{STUDIO.tagline}</p>
-          {STUDIO.city && <p className="sf-city">{STUDIO.city}</p>}
+          {profile && profile.city && <p className="sf-city">{profile.city}</p>}
         </div>
         <nav className="sf-col" aria-label="Explore">
           <h3>EXPLORE</h3>
@@ -45,7 +40,7 @@ export default function SiteFooter() {
           <a href="/#contact">Contact</a>
         </nav>
         <div className="sf-col">
-          <h3>WHAT WE CAPTURE</h3>
+          <h3>WHAT I SHOOT</h3>
           {CATEGORIES.map(c => <span key={c}>{c === 'Films' ? 'Cinematic films' : c}</span>)}
         </div>
         <div className="sf-col">
@@ -56,7 +51,7 @@ export default function SiteFooter() {
             </a>
           )) : (
             <>
-              <span>Questions about packages or your shoot? Send us a note — the studio will get back to you.</span>
+              <span>Questions about packages or your shoot? Send a note and I’ll get back to you.</span>
               <a href="/#contact" className="sf-link">Send a message →</a>
             </>
           )}

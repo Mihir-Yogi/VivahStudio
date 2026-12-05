@@ -100,7 +100,7 @@ const phoneFor = (slot, approved) => {
 };
 function dayLines(d, {withFree = true} = {}) {
   const out = [];
-  if (d.leave) out.push(`🌴 Studio leave${d.leave && d.leave !== 'Studio leave' ? ` — ${d.leave}` : ''}`);
+  if (d.leave) out.push(`🌴 On leave${d.leave && !/^(studio )?leave$/i.test(d.leave) ? ` — ${d.leave}` : ''}`);
   for (const s of d.slots) out.push(`📸 ${s.full ? 'FULL DAY' : slotText(s)} — ${s.label || 'Booked'}${phoneFor(s, d.approved)}`);
   for (const r of d.pending) out.push(`⏳ Request waiting — ${r.name}, ${r.event} · 📞 ${r.phone}`);
   if (!out.length && withFree) out.push('✅ Free — no bookings.');
@@ -230,7 +230,7 @@ const fit = (s, n) => (s = String(s).replace(/[ \t]+/g, ' ').trim()).length > n 
 const oneLine = s => String(s).replace(/\s+/g, ' ');
 const dayPreview = (k, cal, requests) => {
   const d = dayInfo(k, cal, requests);
-  if (d.leave) return 'Studio leave';
+  if (d.leave) return 'On leave';
   if (d.slots.length) return d.slots.map(x => `${x.full ? 'Full day' : slotText(x)}: ${x.label || 'Booked'}`).join(' · ');
   return d.pending.length ? `Free · ${d.pending.length} request waiting` : 'Free';
 };

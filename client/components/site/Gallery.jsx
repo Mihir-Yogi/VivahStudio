@@ -8,7 +8,7 @@ function ServerItem({it}) {
   const pic = it.thumb || (it.type !== 'video' ? it.src : '');
   return (
     <figure className="g-item in">
-      {pic ? <img src={pic} alt={`${it.title} — ${it.category} by VIVAH Studio`} loading="lazy" decoding="async"
+      {pic ? <img src={pic} alt={`${it.title} — ${it.category} by Mahendra Yogi`} loading="lazy" decoding="async"
         {...(it.w && it.h ? {width: it.w, height: it.h} : {})} /> : <div className="g-ph" style={{aspectRatio: it.w && it.h ? `${it.w}/${it.h}` : '4/5'}} />}
       <figcaption><span>{it.title}</span><em>{(it.category || '').toUpperCase()}</em></figcaption>
     </figure>
@@ -19,10 +19,10 @@ export default function Gallery({items = []}) {
   const first = items.slice(0, FIRST);
   const cols = Array.from({length: COLS}, (_, c) => first.filter((_, i) => i % COLS === c));
   return (
-    <section id="gallery">
+    <section id="gallery" style={items.length ? undefined : {display: 'none'}}>
       <div className="g-head">
         <div>
-          <p className="g-kick">VIVAH STUDIO — GALLERY <span id="gcount" /></p>
+          <p className="g-kick">VIVAH — GALLERY <span id="gcount" /></p>
           <h2>Every frame,<br />a feeling.</h2>
         </div>
         <nav className="g-filters" id="filters" />

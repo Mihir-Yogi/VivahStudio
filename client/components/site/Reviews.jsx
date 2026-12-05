@@ -40,7 +40,7 @@ export default function Reviews({reviews = []}) {
     <section id="reviews" aria-labelledby="revTitle">
       <div className="rv-head">
         <div>
-          <p className="g-kick">VIVAH STUDIO — KIND WORDS</p>
+          <p className="g-kick">VIVAH — KIND WORDS</p>
           <h2 id="revTitle" className="rv-title">
             <span className="ln"><span>Happy families,</span></span>
             <span className="ln"><span>in their words.</span></span>
@@ -65,7 +65,7 @@ export default function Reviews({reviews = []}) {
         <div className="rv-write-head">
           <p className="g-kick">SHARE YOUR STORY</p>
           <h3>Celebrated<br />with us?</h3>
-          <p className="cp-txt">Tell other families how your day felt. Every review is read by the studio before it appears here.</p>
+          <p className="cp-txt">Tell other families how your day felt. You confirm it with your Google account, so every review here comes from a real client.</p>
         </div>
         <div className="rv-panel" id="rvPanel">
           {/* the three steps of writing a review; the bar slides along as you go */}

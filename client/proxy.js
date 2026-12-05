@@ -5,20 +5,21 @@
    Without ADMIN_PATH (this computer's test copy) the admin stays at /admin.
    This only hides the door — the password still guards it. */
 import {NextResponse} from 'next/server';
+import {SECRET} from './lib/adminPath';
 
-const raw = (process.env.ADMIN_PATH || '').trim().replace(/^\/+|\/+$/g, '');
-const SECRET = /^[A-Za-z0-9_-]{6,80}$/.test(raw) && raw.toLowerCase() !== 'admin' ? '/' + raw : '';
+const hidden = res => {
+  res.headers.set('Cache-Control', 'no-store');
+  res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  res.headers.set('Referrer-Policy', 'no-referrer'); // the private address is never passed on to other sites
+  return res;
+};
 
 export function proxy(req) {
   if (!SECRET) return NextResponse.next();
   const p = req.nextUrl.pathname;
-  if (p === SECRET) {
-    const res = NextResponse.rewrite(new URL('/admin', req.url));
-    res.headers.set('Cache-Control', 'no-store');
-    res.headers.set('X-Robots-Tag', 'noindex, nofollow');
-    res.headers.set('Referrer-Policy', 'no-referrer'); // the private address is never passed on to other sites
-    return res;
-  }
+  if (p === SECRET) return hidden(NextResponse.rewrite(new URL('/admin', req.url)));
+  // the admin app's install file, next to the private address so it never shows the address anywhere else
+  if (p === SECRET + '/manifest') return hidden(NextResponse.rewrite(new URL('/admin/manifest', req.url)));
   if (p === '/admin' || p.startsWith('/admin/')) return NextResponse.rewrite(new URL('/_hidden-not-found', req.url), {status: 404});
   return NextResponse.next();
 }

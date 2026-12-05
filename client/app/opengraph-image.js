@@ -1,7 +1,7 @@
 /* The picture shown when the website is shared on WhatsApp, Instagram, Facebook, LinkedIn… */
 import {ImageResponse} from 'next/og';
 
-export const alt = 'VIVAH Studio — the art of capturing every emotion';
+export const alt = 'VIVAH by Mahendra Yogi — the art of capturing every emotion';
 export const size = {width: 1200, height: 630};
 export const contentType = 'image/png';
 

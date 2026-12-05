@@ -1,4 +1,4 @@
-/* Studio admin markup: a sign-in screen, then three tabs — Gallery, Bookings, Reviews.
+/* Admin markup: a sign-in screen, then four tabs — Gallery, Bookings, Reviews, Contact.
    Behaviour lives in lib/admin/shell.js (sign-in, tabs) and lib/admin/manager.js (the work). */
 const DOW = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
@@ -8,6 +8,8 @@ const I = {
   bookings: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2.5" /><path d="M3 10h18M8 3v4M16 3v4" /><path d="M8.5 15l2 2 4-4" /></svg>,
   reviews: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3.5l2.6 5.300 5.900.900-4.250 4.100 1 5.800L12 16.900 6.750 19.600l1-5.800L3.500 9.700l5.900-.900z" /></svg>,
   lock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>,
+  contact: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10.5" r="2.3" /><path d="M5.5 17c.6-2 2-3 3.500-3s2.900 1 3.500 3M14.5 9.500h4M14.5 13h3" /></svg>,
+  play: <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.500z" /></svg>,
   upload: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>,
 };
 
@@ -17,6 +19,7 @@ function Tabs({className}) {
       <a href="#gallery" data-tab="gallery">{I.gallery}<span>Gallery</span></a>
       <a href="#bookings" data-tab="bookings">{I.bookings}<span>Bookings</span><b className="tbadge" data-badge="bookings" hidden /></a>
       <a href="#reviews" data-tab="reviews">{I.reviews}<span>Reviews</span><b className="tbadge" data-badge="reviews" hidden /></a>
+      <a href="#contact" data-tab="contact">{I.contact}<span>Contact</span></a>
     </nav>
   );
 }
@@ -29,8 +32,8 @@ export default function AdminMarkup() {
         <form className="login-card" id="loginForm" noValidate>
           <a className="logo" href="/">{LOGO}VIVAH</a>
           <span className="login-ic">{I.lock}</span>
-          <h1>Studio admin</h1>
-          <p className="note">Sign in to manage your gallery, bookings and reviews.</p>
+          <h1>VIVAH admin</h1>
+          <p className="note">Sign in to manage your gallery, bookings, reviews and contact details.</p>
           <label className="fld"><span>PASSWORD</span><input type="password" id="loginPw" autoComplete="current-password" required /></label>
           <label className="keep"><input type="checkbox" id="loginKeep" /> Keep me signed in on this device for 30 days</label>
           <button className="pill solid big" type="submit" id="loginGo">SIGN IN</button>
@@ -43,16 +46,17 @@ export default function AdminMarkup() {
       <div className="app" id="app" hidden>
         <header className="bar">
           <a className="logo" href="/" target="vivah-site">{LOGO}VIVAH</a>
-          <span className="crumb">STUDIO ADMIN</span>
+          <span className="crumb">ADMIN</span>
           <Tabs className="tabs" />
           <div className="bar-acts">
-            <a className="pill ghost" href="/" target="vivah-site">VIEW WEBSITE ↗</a>
+            <button className="pill solid" id="installApp" type="button" hidden>INSTALL<span className="lg"> APP</span></button>
+            <a className="pill ghost" href="/" target="vivah-site"><span className="lg">VIEW </span>WEBSITE ↗</a>
             <button className="pill ghost" id="signout" type="button" hidden>SIGN OUT</button>
           </div>
         </header>
 
         <main>
-          <p className="warn" id="warn" hidden><b>Can’t reach the VIVAH server.</b> Check your internet connection and reload this page. (On a computer running the site locally, start it with <code>npm run dev</code>.)</p>
+          <p className="warn" id="warn" hidden><b>Can’t reach the VIVAH server.</b> Check your internet connection and reload this page.</p>
 
           {/* ===== 1 · GALLERY ===== */}
           <section className="panel" id="tab-gallery" data-panel="gallery">
@@ -86,7 +90,6 @@ export default function AdminMarkup() {
               </div>
               <div className="lib" id="lib" />
               <p className="foot-note" id="usage" />
-              <span className="demo" id="storageTag" hidden />
             </div>
 
             <div className="sub" data-subpanel="gallery:featured" hidden>
@@ -116,7 +119,7 @@ export default function AdminMarkup() {
             </div>
 
             <div className="sub" data-subpanel="bookings:calendar" hidden>
-              <p className="note lead">Tap a date to <b>book</b> it (full or half day), mark <b>studio leave</b>, or make it <b>free</b> again. Gold numbers show requests waiting for that date.</p>
+              <p className="note lead">Tap a date to <b>book</b> it (full or half day), mark a <b>leave</b> day, or make it <b>free</b> again. Gold numbers show requests waiting for that date.</p>
               <div className="bk">
                 <div className="bk-cal">
                   <div className="bk-top"><h3 id="bkM" /><div className="bk-nav"><button className="pill ghost" id="bkPrev" aria-label="Previous month">←</button><button className="pill ghost" id="bkNext" aria-label="Next month">→</button></div></div>
@@ -148,7 +151,41 @@ export default function AdminMarkup() {
             <div className="rv-list" id="rvList" />
           </section>
 
-          <p className="danger" id="dangerZone" hidden><button className="mini" id="reset">RESET DEMO DATA</button> <span>Only on this computer’s test copy — never on the live site.</span></p>
+          {/* ===== 4 · CONTACT ===== */}
+          <section className="panel" id="tab-contact" data-panel="contact" hidden>
+            <div className="p-head">
+              <div><p className="kick">04 — CONTACT</p><h1>Contact &amp; films</h1></div>
+              <span className="ct-saved" id="ctState" aria-live="polite" />
+            </div>
+            <p className="note lead">These show on the website: at the bottom of every page, in <b>Ask me anything</b> and next to your photo. Anything left empty is simply not shown. Press <b>Save details</b> after making changes.</p>
+
+            <form className="ct-form" id="ctForm" noValidate>
+              <label className="fld"><span>PHONE NUMBER</span><input name="phone" type="tel" inputMode="tel" maxLength={30} autoComplete="off" placeholder="+91 98765 43210" /></label>
+              <label className="fld"><span>WHATSAPP NUMBER</span><input name="whatsapp" type="tel" inputMode="tel" maxLength={30} autoComplete="off" placeholder="98765 43210" /></label>
+              <label className="fld"><span>EMAIL</span><input name="email" type="email" inputMode="email" maxLength={120} autoComplete="off" placeholder="name@gmail.com" /></label>
+              <label className="fld"><span>CITY</span><input name="city" maxLength={60} autoComplete="off" placeholder="Ahmedabad, Gujarat" /></label>
+              <label className="fld"><span>INSTAGRAM NAME OR LINK</span><input name="instagram" maxLength={120} autoComplete="off" placeholder="@yourname" /></label>
+              <label className="fld"><span>YOUTUBE CHANNEL LINK</span><input name="youtube" type="url" inputMode="url" maxLength={200} autoComplete="off" placeholder="https://youtube.com/@yourchannel" /></label>
+              <div className="ct-save">
+                <button className="pill solid big" type="submit" id="ctSave" disabled>SAVE DETAILS</button>
+                <span className="ct-note" id="ctNote" aria-live="polite" />
+              </div>
+            </form>
+
+            <div className="ct-films">
+              <div className="ct-films-head">
+                <div><p className="kick">FILMS ON YOUTUBE <span id="ctCount" /></p><h2>Your edited films</h2></div>
+                <p className="note">Paste the link of a film you posted on YouTube. It shows on the website next to your photo and plays right there. The title comes from YouTube; you can change it. Films save as soon as you add, move or remove them.</p>
+              </div>
+              <form className="ct-add" id="ctAdd" noValidate>
+                <input name="url" type="url" inputMode="url" maxLength={200} autoComplete="off" placeholder="https://youtu.be/…" aria-label="YouTube video link" />
+                <button className="pill solid" type="submit">+ ADD FILM</button>
+              </form>
+              <p className="ct-note ct-add-note" id="ctAddNote" aria-live="polite" />
+              <div className="ct-list" id="ctList" />
+            </div>
+          </section>
+
         </main>
 
         <Tabs className="bnav" />

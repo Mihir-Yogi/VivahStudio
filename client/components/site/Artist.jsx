@@ -2,7 +2,9 @@
    background), a camera focus box that locks onto his signature bald head, and a light
    glint that sweeps across it; the name, story and ways to get in touch appear beside.
    The motion is lib/site/artist.js (GSAP); this is the content. */
-import {ARTIST, STUDIO} from '@/lib/studio';
+import {ARTIST} from '@/lib/studio';
+import {contactWays} from '@/lib/profile';
+import Films from './Films';
 
 const I = {
   wa: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5A11 11 0 0 0 3.300 17.400L2 22l4.700-1.200A11 11 0 0 0 20.500 3.500zM12 20.100a9 9 0 0 1-4.600-1.300l-.3-.2-2.800.7.7-2.700-.2-.3A9 9 0 1 1 12 20.100zm5-6.700c-.3-.1-1.600-.8-1.900-.9s-.4-.1-.6.100-.7.900-.9 1.100-.3.200-.6.100a7.400 7.400 0 0 1-3.700-3.200c-.3-.5.300-.5.800-1.600.1-.2 0-.3 0-.5l-.9-2.100c-.2-.5-.5-.5-.6-.5h-.5a1 1 0 0 0-.7.300 3 3 0 0 0-.9 2.200 5.200 5.200 0 0 0 1.100 2.700 11.900 11.900 0 0 0 4.500 4c1.700.7 2.300.8 3.200.6a2.700 2.700 0 0 0 1.800-1.300 2.200 2.200 0 0 0 .2-1.300c-.1-.1-.3-.2-.6-.3z" fill="currentColor" /></svg>,
@@ -10,16 +12,14 @@ const I = {
   mail: <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M3 7l9 6 9-6" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>,
   ig: <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" strokeWidth="1.6" /><circle cx="17.500" cy="6.500" r="1.100" fill="currentColor" /></svg>,
   cal: <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M3 10h18M8 3v4M16 3v4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>,
+  yt: <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="5.500" width="19" height="13" rx="3.500" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M10 9.300v5.400l4.600-2.700z" fill="currentColor" /></svg>,
   msg: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>,
 };
 
-export default function Artist() {
-  const ig = STUDIO.instagram.replace(/^@/, '');
+export default function Artist({profile}) {
+  // his own ways to be reached (filled in from the admin), then booking and the contact form
   const ways = [
-    STUDIO.whatsapp && {k: 'wa', label: 'WhatsApp', href: `https://wa.me/${STUDIO.whatsapp.replace(/\D/g, '')}`, ext: true},
-    STUDIO.phone && {k: 'call', label: 'Call', href: `tel:${STUDIO.phone.replace(/[^\d+]/g, '')}`},
-    STUDIO.email && {k: 'mail', label: 'Email', href: `mailto:${STUDIO.email}`},
-    ig && {k: 'ig', label: `@${ig}`, href: `https://instagram.com/${ig}`, ext: true},
+    ...contactWays(profile).map(w => ({...w, label: w.k === 'ig' ? w.text : w.k === 'call' ? w.text : w.label})),
     {k: 'cal', label: 'Book a date', href: '#booking'},
     {k: 'msg', label: 'Send a message', href: '#contact'},
   ].filter(Boolean);
@@ -75,6 +75,7 @@ export default function Artist() {
           </nav>
         </div>
       </div>
+      <Films videos={(profile && profile.videos) || []} channel={(profile && profile.youtube) || ''} />
     </section>
   );
 }

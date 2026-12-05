@@ -1,25 +1,27 @@
 /* =====================================================================
-   STUDIO ADMIN — the frame around the work: signing in and out, and the
-   three tabs (Gallery · Bookings · Reviews) with their sub-tabs. The work
+   THE ADMIN — the frame around the work: signing in and out, and the
+   four tabs (Gallery · Bookings · Reviews · Contact) with their sub-tabs. The work
    itself (uploads, calendar, requests, reviews) is lib/admin/manager.js.
    ===================================================================== */
 import {api, setAdminPass, clearAdminPass} from '../api';
 import {startManager} from './manager';
+import {startContact} from './contact';
 
-const TABS = ['gallery', 'bookings', 'reviews'];
+const TABS = ['gallery', 'bookings', 'reviews', 'contact'];
 
 export function startAdmin() {
   const ac = new AbortController(), signal = ac.signal;
   const on = (t, ev, fn) => t.addEventListener(ev, fn, {signal});
   const $ = id => document.getElementById(id);
   const all = sel => [...document.querySelectorAll(sel)];
-  let stopWork = null, auth = {needsPassword:false};
+  let stopWork = null, stopContact = null, auth = {needsPassword:false};
   const counts = {};
 
   /* ---------- sign in / out ---------- */
   const loginMsg = (msg, good = false) => { $('loginErr').textContent = msg || ''; $('loginErr').classList.toggle('good', good); };
   function showLogin(msg, good) {
     if (stopWork) { stopWork(); stopWork = null; }
+    if (stopContact) { stopContact(); stopContact = null; }
     $('app').hidden = true; $('login').hidden = false;
     $('loginPw').value = ''; loginMsg(msg, good);
     setTimeout(() => $('loginPw').focus(), 50);
@@ -27,9 +29,9 @@ export function startAdmin() {
   function enter() {
     $('login').hidden = true; $('app').hidden = false;
     $('signout').hidden = !auth.needsPassword;
-    $('dangerZone').hidden = auth.needsPassword || auth.missingPassword; // demo reset: only on a local test copy
     route();
     if (!stopWork) stopWork = startManager({setBadge, goSub});
+    if (!stopContact) stopContact = startContact();
   }
   async function check() {
     try { auth = await api('/auth', {admin:true}); }
@@ -65,11 +67,11 @@ export function startAdmin() {
     all('[data-tab]').forEach(a => { const on = a.dataset.tab === tab; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
     current = tab; setTitle();
   }
-  // the browser tab shows how many things are waiting, e.g. "(2) Bookings · VIVAH Studio Admin"
+  // the browser tab shows how many things are waiting, e.g. "(2) Bookings · VIVAH Admin"
   let current = 'gallery';
   function setTitle() {
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    document.title = `${total ? `(${total}) ` : ''}${current[0].toUpperCase() + current.slice(1)} · VIVAH Studio Admin`;
+    document.title = `${total ? `(${total}) ` : ''}${current[0].toUpperCase() + current.slice(1)} · VIVAH Admin`;
   }
   on(window, 'hashchange', () => { route(); scrollTo({top:0}); });
 
@@ -102,5 +104,5 @@ export function startAdmin() {
   }
 
   check();
-  return () => { ac.abort(); if (stopWork) stopWork(); };
+  return () => { ac.abort(); if (stopWork) stopWork(); if (stopContact) stopContact(); };
 }

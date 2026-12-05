@@ -22,7 +22,6 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
     catch (e) { if (e.status !== 401) $('warn').hidden = false; return; }
     media = st.media;
     featured = Array.from({length:SLOTS}, (_, i) => media.some(m => m.id === st.featured[i]) ? st.featured[i] : null);
-    $('storageTag').textContent = st.storage === 'mongodb' ? 'SAVED ON THE SERVER · MONGODB' : 'SAVED ON THE SERVER';
     usageBytes = st.usage; uploadsTo = st.uploads || 'disk';
     draw();
     backfill();
@@ -305,12 +304,6 @@ It will be removed from the website and the homepage showcase, and can’t be br
   }
   on($('modal'), 'transitionend', () => { if (!$('modal').classList.contains('open')) $('mfoot').querySelector('label').style.display = ''; });
 
-  /* ---------- reset ---------- */
-  $('reset').onclick = async () => {
-    if (!confirm('Reset the demo? This deletes everything uploaded here, all booking requests and calendar changes, and brings back the samples.')) return;
-    await api('/admin/reset', {method:'POST', admin:true}); await load(); await loadBookings(); await loadReviews(); toast('Demo reset');
-  };
-
   /* ---------- draw ---------- */
   function draw() {
     $('fgrid').replaceChildren(...Array.from({length:GRID_SLOTS}, (_, i) => slotEl(i)));
@@ -319,7 +312,7 @@ It will be removed from the website and the homepage showcase, and can’t be br
     $('libSort').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === libSort));
     if (!media.length) $('lib').innerHTML = '<p class="empty-lib">Nothing here yet — add your first photos or films above.</p>';
     $('count').textContent = `· ${pad(media.length)} ITEMS · ${pad(media.filter(m => m.inGallery).length)} ON WEBSITE`;
-    const up = media.reduce((n, m) => n + (m.sample ? 0 : m.size || 0), 0) || usageBytes;
+    const up = media.reduce((n, m) => n + (m.size || 0), 0) || usageBytes;
     $('usage').textContent = `YOUR UPLOADS USE ${(up / 1048576).toFixed(1)} MB OF STORAGE`;
   }
 
@@ -336,7 +329,7 @@ It will be removed from the website and the homepage showcase, and can’t be br
   const isPast = k => parseISO(k) < tday;
   const HOURS = []; for (let n = mins(DAY.from); n <= mins(DAY.to); n += 30) HOURS.push(`${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`);
   // what's already on a request's date (customers don't pick hours — the studio does when approving)
-  const dayNote = k => calData.leave[k] ? 'STUDIO LEAVE ON THIS DATE' : bkSlots(k).some(x => x.full) ? 'DATE ALREADY BOOKED (FULL DAY)'
+  const dayNote = k => calData.leave[k] ? 'ON LEAVE THIS DATE' : bkSlots(k).some(x => x.full) ? 'DATE ALREADY BOOKED (FULL DAY)'
     : bkSlots(k).length ? 'PART BOOKED: ' + bkSlots(k).map(slotText).join(', ').toUpperCase() : '';
   const reqWhen = r => r.status === 'approved' && r.cover ? (r.cover === 'half' ? `HALF DAY · ${t12(r.from)} – ${t12(r.to)}` : 'FULL DAY') : 'TIMING: CONFIRM ON CALL';
 
@@ -374,10 +367,10 @@ It will be removed from the website and the homepage showcase, and can’t be br
   }
   function drawEditor() {
     const ed = $('bkEd');
-    if (!bkSel) { ed.innerHTML = '<p class="kick">TAP A DATE</p><h3>Choose a day on the calendar to book it, mark studio leave, or make it free again.</h3>'; return; }
+    if (!bkSel) { ed.innerHTML = '<p class="kick">TAP A DATE</p><h3>Choose a day on the calendar to book it, mark a leave day, or make it free again.</h3>'; return; }
     const k = bkSel, slots = bkSlots(k), st = bkState(k);
     const list = slots.length ? `<div class="bslots">${slots.map((x, i) => `<div class="bslot"><span><b>${escH(x.label)}</b>${slotText(x)}</span><button class="mini del" data-i="${i}" ${isPast(k) ? 'disabled' : ''}>REMOVE</button></div>`).join('')}</div>`
-      : calData.leave[k] ? `<p class="note">Studio leave: ${escH(calData.leave[k])}</p>` : '';
+      : calData.leave[k] ? `<p class="note">Leave: ${escH(calData.leave[k])}</p>` : '';
     if (isPast(k)) {
       ed.innerHTML = `<p class="kick">PAST DATE</p><h3>${longDate(parseISO(k))}</h3>${list}<p class="note">This date has passed, so it can't be booked or changed.</p>`;
       return;
@@ -404,7 +397,7 @@ It will be removed from the website and the homepage showcase, and can’t be br
       covs.forEach(b => b.classList.toggle('on', b.dataset.c === cov));
       $('bkCov').hidden = pickSt !== 'booked'; $('bkTimes').hidden = pickSt !== 'booked' || cov !== 'half';
       $('lblName').textContent = pickSt === 'leave' ? 'REASON' : 'CLIENT / EVENT';
-      $('bkLabel').placeholder = pickSt === 'leave' ? 'e.g. Studio holiday' : 'e.g. Sharma wedding';
+      $('bkLabel').placeholder = pickSt === 'leave' ? 'e.g. Family function' : 'e.g. Sharma wedding';
       $('bkLabel').disabled = pickSt === 'free';
       $('bkSave').textContent = pickSt === 'booked' && cov === 'half' && slots.length && !slots.some(x => x.full) ? 'ADD THIS SLOT' : 'SAVE DATE';
     };
@@ -415,7 +408,7 @@ It will be removed from the website and the homepage showcase, and can’t be br
     $('bkSave').onclick = () => {
       const txt = $('bkLabel').value.trim();
       if (pickSt === 'free') { delete calData.booked[k]; delete calData.leave[k]; return saveCal('Date is free again'); }
-      if (pickSt === 'leave') { delete calData.booked[k]; calData.leave[k] = txt || 'Studio leave'; return saveCal('Marked as studio leave'); }
+      if (pickSt === 'leave') { delete calData.booked[k]; calData.leave[k] = txt || 'Leave'; return saveCal('Marked as leave'); }
       delete calData.leave[k];
       if (cov === 'full') { calData.booked[k] = [{label:txt || 'Booked', full:true}]; return saveCal('Full day booked — shows red on the website'); }
       const from = $('bkFrom').value, to = $('bkTo').value;
@@ -486,7 +479,7 @@ It will be removed from the website and the homepage showcase, and can’t be br
           if (cov === 'half' && mins(to) <= mins(from)) return toast('The end time must be after the start time');
           const keep = bkSlots(r.date).filter(x => !x.full);
           const clash = !!calData.leave[r.date] || (cov === 'half' ? clashes(calData.booked[r.date], from, to) : bkSlots(r.date).length > 0);
-          if (clash && !confirm('These hours are already booked or the studio is on leave. Approve anyway and replace what is on the calendar for this date?')) return;
+          if (clash && !confirm('These hours are already booked or marked as leave. Approve anyway and replace what is on the calendar for this date?')) return;
           delete calData.leave[r.date];
           if (cov === 'half') calData.booked[r.date] = [...(clash ? [] : keep), {label, from, to}].sort((a, b) => mins(a.from) - mins(b.from));
           else calData.booked[r.date] = [{label, full:true}];
@@ -551,11 +544,10 @@ It will be removed from the website and the homepage showcase, and can’t be br
         <div class="row"><button class="mini mv" data-d="-1">← MOVE UP</button><button class="mini mv" data-d="1">MOVE DOWN →</button><button class="mini del">DELETE REVIEW</button></div>`;
       const [ta, nm, ev] = [c.querySelector('textarea'), c.querySelector('.nm'), c.querySelector('.ev')];
       ta.value = r.text; nm.value = r.name; ev.value = r.event;
-      // editing a sample makes it the studio's own review
-      const edit = (k, v, msg) => { if (!v) return drawReviews(); r[k] = v; delete r.sample; saveReviews(msg); };
+      const edit = (k, v, msg) => { if (!v) return drawReviews(); r[k] = v; saveReviews(msg); };
       ta.onchange = () => edit('text', ta.value.trim(), 'Review saved');
       nm.onchange = () => edit('name', nm.value.trim(), 'Name saved');
-      ev.onchange = () => { r.event = ev.value.trim(); delete r.sample; saveReviews('Saved'); };
+      ev.onchange = () => { r.event = ev.value.trim(); saveReviews('Saved'); };
       const seen = c.querySelector('.seen'); if (seen) seen.onclick = () => { delete r.fresh; saveReviews('Marked as seen'); };
       const apr = c.querySelector('.apr'); if (apr) apr.onclick = () => { r.show = true; delete r.pending; saveReviews('Approved — now on the website'); };
       c.querySelector('select').onchange = e => { r.rating = +e.target.value; saveReviews('Stars saved'); };

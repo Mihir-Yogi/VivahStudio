@@ -3,8 +3,8 @@
 import './not-found.css';
 
 export const metadata = {
-  title: 'Page not found · VIVAH Studio',
-  description: 'This page doesn’t exist. Explore VIVAH Studio’s wedding and baby shower photography and films, or check your date.',
+  title: 'Page not found · VIVAH',
+  description: 'This page doesn’t exist. Explore VIVAH’s wedding and baby shower photography and films, or check your date.',
   robots: {index: false, follow: true},
 };
 

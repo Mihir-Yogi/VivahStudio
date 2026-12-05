@@ -1,17 +1,11 @@
 /* =====================================================================
-   STUDIO DETAILS shown in the website's footer.
-   Fill in what you want visitors to see; anything left empty ('') is
-   simply not shown. Save the file and the footer updates.
+   THE BRAND — name and one-line description used across the website.
+   Phone, WhatsApp, email, city, Instagram, YouTube and the films are
+   filled in from the admin (Contact tab), not here.
    ===================================================================== */
 export const STUDIO = {
-  name: 'VIVAH Studio',
-  tagline: 'Timeless photography and cinematic films for weddings, baby showers and life’s most precious celebrations.',
-  city: '',          // e.g. 'Ahmedabad, India'
-  email: '',         // e.g. 'hello@vivahstudio.in'
-  phone: '',         // e.g. '+91 98765 43210'
-  whatsapp: '',      // number with country code, digits only, e.g. '919876543210'
-  instagram: '',     // handle without @, e.g. 'vivahstudio'
-  youtube: '',       // full channel address, e.g. 'https://youtube.com/@vivahstudio'
+  name: 'VIVAH',
+  tagline: 'Wedding and event photography and films by Mahendra Yogi — weddings, pre-weddings, baby showers and family functions.',
 };
 
 /* THE PHOTOGRAPHER — the "artist" section.

@@ -1,10 +1,9 @@
 /* =====================================================================
    VIVAH shared helpers — used by the Express API (server/) and the
    Next.js website + media manager (client/). Same rules as the original
-   single-page version: sample media, media types, and the booking calendar.
+   single-page version: media types, the homepage showcase and the booking calendar.
    ===================================================================== */
 
-export const R2 = 'https://pub-86dc5b5484314368ac5436a674b0d919.r2.dev/';
 export const SLOTS = 8, GRID_SLOTS = 6;
 // the gallery always shows the newest upload first; older ones sink to the bottom
 export const byNewest = (a, b) => (b.added || 0) - (a.added || 0) || (a.order || 0) - (b.order || 0);
@@ -23,20 +22,9 @@ export function fillShowcase(featured, media) {
 export const CATEGORIES = ['Weddings', 'Pre-Wedding', 'Baby Shower', 'Films', 'Portraits', 'Events'];
 export const EVENTS = ['Wedding', 'Pre-wedding shoot', 'Engagement', 'Reception', 'Baby shower', 'Other celebration'];
 
-export const SAMPLES = [
-  ['Sample 01', 'Weddings',    'designs/roadster-3d-car-landing.mp4'],
-  ['Sample 02', 'Pre-Wedding', 'aaaf/living-portrait-hero.mp4'],
-  ['Sample 03', 'Films',       'aaaf/oraciteslArea.mp4'],
-  ['Sample 04', 'Baby Shower', 'aaaf/medusa-jellyfish-hero.mp4'],
-  ['Sample 05', 'Weddings',    'designs/ink-reveal-hover.mp4'],
-  ['Sample 06', 'Films',       'designs/space-voyage-video.mp4'],
-  ['Sample 07', 'Pre-Wedding', 'designs/helion-dispatch-landing.mp4'],
-  ['Sample 08', 'Baby Shower', 'designs/honey-bee-melli-landing.mp4'],
-].map(([title, category, path], i) => ({id:'sample-' + (i + 1), title, category, type:'video', url:R2 + path, inGallery:true, order:i}));
 
 /* ---------- customer reviews ----------
-   Only real reviews: written by clients on the website (approved by the studio)
-   or added by the studio in the media manager. There are no demo reviews. */
+   Only real reviews: written by clients on the website or added by the studio in the media manager. */
 // the email of a Google-verified reviewer never leaves the server; only the fact it was verified
 export const publicReview = r => ({id:r.id, name:r.name, event:r.event, rating:r.rating, text:r.text, verified:!!r.google});
 
@@ -58,7 +46,8 @@ export const thumbOf = it => it.thumbUrl || (it.thumbFile ? '/uploads/' + it.thu
 // placeholder shown instantly, and the size so the space is kept before anything loads
 export const view = it => ({id:it.id, title:it.title, category:it.category, type:it.type, src:srcOf(it),
   ...(thumbOf(it) ? {thumb:thumbOf(it)} : {}), ...(it.lqip ? {lqip:it.lqip} : {}), ...(it.w && it.h ? {w:it.w, h:it.h} : {})});
-export const siteFallback = () => ({hero:SAMPLES.map(view), gallery:SAMPLES.map(view), reviews:[]});
+// the API can't be reached: the page still shows, just without works
+export const siteFallback = () => ({hero:[], gallery:[], reviews:[]});
 
 /* ---------- booking calendar ----------
    calendar: {v:2, booked:{'YYYY-MM-DD': [slot, ...]}, leave:{'YYYY-MM-DD': label}}
@@ -84,29 +73,46 @@ export function freeWindows(v, after) {
   if (mins(DAY.to) - cur >= 60) out.push([cur, mins(DAY.to)]);
   return out.map(([a, b]) => ({from:hhmm(a), to:hhmm(b)}));
 }
-export function samplePartials() {
-  const t = new Date(), at = (mo, d) => iso(new Date(t.getFullYear(), t.getMonth() + mo, d)), out = {};
-  [[0, 11, 'Haldi — Joshi', '08:00', '13:00'], [0, 18, 'Maternity shoot', '16:00', '20:00'],
-   [1, 12, 'Birthday — Sen', '10:00', '14:00'], [1, 21, 'Mehendi — Bose', '15:00', '21:00']]
-    .forEach(([mo, d, label, from, to]) => out[at(mo, d)] = [{label, from, to}]);
-  return out;
-}
-export function sampleCalendar() {
-  const t = new Date(), at = (mo, d) => iso(new Date(t.getFullYear(), t.getMonth() + mo, d)), booked = samplePartials(), leave = {};
-  [[0, 6, 'Sharma wedding'], [0, 13, 'Mehta reception'], [0, 14, 'Mehta wedding'], [0, 20, 'Baby shower — Kapoor'],
-   [0, 27, 'Pre-wedding shoot'], [1, 3, 'Iyer wedding'], [1, 10, 'Engagement — Rao'], [1, 17, 'Gupta wedding'],
-   [1, 18, 'Gupta reception'], [1, 24, 'Baby shower — Das'], [2, 7, 'Verma wedding'], [2, 14, 'Pre-wedding shoot']]
-    .forEach(([mo, d, label]) => booked[at(mo, d)] = [{label, full:true}]);
-  [[0, 24, 'Studio holiday'], [0, 25, 'Studio holiday'], [1, 1, 'Studio holiday'], [2, 21, 'Team leave']]
-    .forEach(([mo, d, n]) => leave[at(mo, d)] = n);
-  return {v:2, booked, leave};
-}
 // clean up a stored calendar (older single-label days become full-day slots)
 export function normalizeCalendar(c) {
   const booked = {};
   for (const [k, v] of Object.entries((c && c.booked) || {})) { const s = slotsOf(v); if (s.length) booked[k] = s; }
-  const cal = {v:2, booked, leave:(c && c.leave) || {}};
-  if (c && c.v !== 2) // data from before half days existed: add the half-day samples once
-    for (const [k, s] of Object.entries(samplePartials())) if (!booked[k] && !cal.leave[k]) booked[k] = s;
-  return cal;
+  return {v:2, booked, leave:(c && c.leave) || {}};
 }
+
+/* ---------- contact details & YouTube films ----------
+   Filled in by the admin (Contact tab) and shown on the website: footer, contact
+   section and the photographer's section. Anything left empty is simply not shown. */
+export const MAX_VIDEOS = 12;
+// the 11-character id from any YouTube video address (watch, youtu.be, shorts, live, embed)
+export function youtubeId(url) {
+  const s = String(url || '').trim();
+  const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$/);
+  return m ? m[1] : '';
+}
+const isYouTube = u => /^https:\/\/(?:www\.|m\.)?youtube\.com\/[^\s<>"']{1,200}$/.test(u);
+export function cleanProfile(p) {
+  p = p && typeof p === 'object' ? p : {};
+  const s = (v, max) => String(v ?? '').trim().slice(0, max);
+  const digits = v => s(v, 40).replace(/\D/g, '');
+  const phone = s(p.phone, 30), ph = digits(phone);
+  let wa = digits(p.whatsapp); if (wa.length === 10) wa = '91' + wa; // an Indian mobile number without the country code
+  let yt = s(p.youtube, 200); if (yt && !/^https?:\/\//i.test(yt)) yt = 'https://' + yt.replace(/^\/+/, '');
+  yt = yt.replace(/^http:/i, 'https:');
+  const ig = s(p.instagram, 120).replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+  const email = s(p.email, 120);
+  const seen = new Set();
+  const videos = (Array.isArray(p.videos) ? p.videos : []).map(v => ({id:youtubeId(v && (v.url || v.id && 'https://youtu.be/' + v.id)), title:s(v && v.title, 100)}))
+    .filter(v => v.id && !seen.has(v.id) && seen.add(v.id)).slice(0, MAX_VIDEOS);
+  return {
+    phone: ph.length >= 7 && ph.length <= 15 && /^[+\d][\d\s()-]*$/.test(phone) ? phone : '',
+    whatsapp: wa.length >= 8 && wa.length <= 15 ? wa : '',
+    email: /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/.test(email) ? email : '',
+    city: s(p.city, 60),
+    instagram: /^[A-Za-z0-9._]{1,30}$/.test(ig) ? ig : '',
+    youtube: isYouTube(yt) ? yt : '',
+    videos,
+  };
+}
+export const youtubeWatch = id => `https://www.youtube.com/watch?v=${id}`;
+export const youtubeThumb = id => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;

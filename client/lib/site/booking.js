@@ -9,7 +9,7 @@ import {api} from '../api';
 import {$, esc} from './util';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const LABEL = {free:'Available', part:'Half day', booked:'Booked', leave:'Studio leave', req:'Requested', past:'Date passed'};
+const LABEL = {free:'Available', part:'Half day', booked:'Booked', leave:'Away', req:'Requested', past:'Date passed'};
 const pad2 = n => String(n).padStart(2, '0');
 const parseISO = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const fmt = (d, o) => d.toLocaleDateString('en-IN', o);
@@ -92,7 +92,7 @@ export function startBooking({calendar, requests, gsap:G, ScrollTrigger, signal}
     return out;
   }
   const chips = from => `<div class="cp-chips">${nextFree(from).map(d => `<button type="button" class="chip" data-date="${iso(d)}">${fmt(d, {weekday:'short', day:'numeric', month:'short'}).toUpperCase()}</button>`).join('')}</div>`;
-  // customers only say who they are and what the celebration is; the studio calls
+  // customers only say who they are and what the celebration is; Mahendra calls
   // them and decides full day or half day (and the hours) in the media manager
   const formHTML = () => `<form class="cp-form" novalidate>
     <div class="f2"><label>Your name<input name="name" required autocomplete="name" maxlength="80"></label>
@@ -101,7 +101,7 @@ export function startBooking({calendar, requests, gsap:G, ScrollTrigger, signal}
     <label>Anything we should know? <i>(optional)</i><textarea name="note" rows="3" maxlength="600"></textarea></label>
     <p class="cp-err" role="alert"></p>
     <button class="pill solid cp-send" type="submit">SEND BOOKING REQUEST &nbsp;→</button>
-    <p class="cp-fine">We'll call you to talk through timings and confirm. Your request goes straight to the studio's media manager.</p>
+    <p class="cp-fine">I’ll call you to talk through timings and confirm. Your request comes straight to me.</p>
   </form>`;
   function drawPanel(anim) {
     const p = $('calPanel');
@@ -115,8 +115,8 @@ export function startBooking({calendar, requests, gsap:G, ScrollTrigger, signal}
       if (st === 'free') p.innerHTML = head + formHTML();
       else if (st === 'part') p.innerHTML = head + `<p class="cp-txt">Part of this day is already booked (<b>${slotsOf(calData.booked[k]).map(slotText).join(', ')}</b>). The rest of the day is open — send a request and we'll call you to work out the timing.</p>` + formHTML();
       else if (st === 'booked') p.innerHTML = head + `<p class="cp-txt">This date is already booked — we cover one celebration a day so every family gets our whole team. The nearest open dates:</p>` + chips(sel);
-      else if (st === 'leave') p.innerHTML = head + `<p class="cp-txt">The studio is closed on this day${calData.leave[k] ? ` (${esc(calData.leave[k]).toLowerCase()})` : ''}. The nearest open dates:</p>` + chips(sel);
-      else if (st === 'req') p.innerHTML = head + `<p class="cp-txt">A booking request for this date is waiting for the studio's reply. Want a backup date?</p>` + chips(sel);
+      else if (st === 'leave') p.innerHTML = head + `<p class="cp-txt">I’m not available on this day. The nearest open dates:</p>` + chips(sel);
+      else if (st === 'req') p.innerHTML = head + `<p class="cp-txt">A booking request for this date is already waiting for my reply. Want a backup date?</p>` + chips(sel);
       else p.innerHTML = head + `<p class="cp-txt">${isToday(sel) ? 'It is too late to book anything for today.' : 'This date has passed — past dates can\'t be booked.'} Pick an upcoming date:</p>` + chips(today);
     }
     p.querySelectorAll('.chip').forEach(c => c.onclick = () => jump(parseISO(c.dataset.date)));
@@ -140,7 +140,7 @@ export function startBooking({calendar, requests, gsap:G, ScrollTrigger, signal}
     p.innerHTML = `<div class="cp-ok"><svg viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25"/><path d="M16 28l7.5 7.5L39 20"/></svg>
       <span class="tag req">REQUEST SENT</span>
       <h3 class="cp-date">Thank you,<br>${esc(r.name.split(' ')[0])}.</h3>
-      <p class="cp-txt">We've pencilled in <b>${fmt(sel, {weekday:'long', day:'numeric', month:'long', year:'numeric'})}</b> for your ${esc(r.event.toLowerCase())}. The studio will call <b>${esc(r.phone)}</b> within 24 hours to talk through the timings and confirm.</p>
+      <p class="cp-txt">I’ve pencilled in <b>${fmt(sel, {weekday:'long', day:'numeric', month:'long', year:'numeric'})}</b> for your ${esc(r.event.toLowerCase())}. I’ll call <b>${esc(r.phone)}</b> within 24 hours to talk through the timings and confirm.</p>
       <button class="pill" type="button" id="cpAgain">PICK ANOTHER DATE</button></div>`;
     $('cpAgain').onclick = () => { sel = null; drawMonth(); drawPanel(true); };
     drawMonth();

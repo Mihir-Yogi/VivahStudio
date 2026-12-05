@@ -6,9 +6,7 @@ The VIVAH website and media manager, rebuilt as:
 |-----------|------------|
 | `client/` | **Next.js (React)**: the website at `/` and the media manager at `/admin`. It uses three.js for the hero ribbon and grid, and GSAP for the calendar and gallery. |
 | `server/` | **Express API** with **MongoDB (Mongoose)**. If there's no MongoDB, it saves everything in `server/data/db.json` instead. Uploaded files go in `server/uploads/`. |
-| `shared/` | Code used by both apps: sample media, media types and the booking-calendar rules. |
-
-The original `index.html` and `admin.html` are still in the project folder, unchanged.
+| `shared/` | Code used by both apps: media types, the homepage showcase and the booking-calendar rules. |
 
 ## Run it
 
@@ -34,7 +32,7 @@ A serverless function has no lasting disk, so on Vercel the data lives in **Mong
 Environment variables (project settings):
 - `MONGODB_URI`: added automatically when MongoDB Atlas is connected from the project's Storage tab.
 - `BLOB_READ_WRITE_TOKEN`: added automatically when a Blob store is connected.
-- `ADMIN_KEY`: **required** on a public site. It protects the media manager.
+- `ADMIN_PASSWORD_HASH` (or the older `ADMIN_KEY`): **required** on a public site. It protects the admin. See `SECURITY-AUDIT.md`.
 - `GOOGLE_CLIENT_ID`: Google sign-in for reviews.
 
 ## Settings (`server/.env`, see `server/.env.example`)
@@ -62,4 +60,4 @@ Environment variables (project settings):
 - Featured slots: `PUT /featured`.
 - Bookings: `GET /bookings`, `PUT /calendar`, `PATCH /requests/:id`, `DELETE /requests/:id`.
 - Reviews: `GET /reviews`, `PUT /reviews` (the whole list, in order).
-- `POST /reset`: back to the samples.
+- Contact details and YouTube films: `GET /profile`, `PUT /profile` (public copy: `GET /api/profile`).

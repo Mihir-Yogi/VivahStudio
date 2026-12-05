@@ -43,4 +43,3 @@ You can now store only a **scrypt hash** of it: `ADMIN_PASSWORD_HASH`. Sign-in c
 ## Known limits (fine for a studio site)
 - Rate limits and lockouts are counted per server instance. On Vercel, a determined attacker who spreads requests across instances gets more tries. A long password is what really protects the admin.
 - The CSP allows inline scripts, which Next.js needs. Outside scripts are blocked.
-- Old prototype files in the project root are not deployed: `index.html`, `admin.html`, `Canon_DSLR/`, `assets/`, `gallery/`, `dslr/`. They can be deleted to tidy up.

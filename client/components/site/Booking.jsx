@@ -5,10 +5,10 @@ export default function Booking() {
     <section id="booking" aria-labelledby="bookTitle">
       <div className="cal-head">
         <div>
-          <p className="g-kick">VIVAH STUDIO — AVAILABILITY</p>
+          <p className="g-kick">VIVAH — AVAILABILITY</p>
           <h2 id="bookTitle">Book your<br />date.</h2>
         </div>
-        <p className="cal-intro">Pick a free date to send a booking request. <b>Red dates are booked</b>, striped dates the studio is away, and gold dates already have a request waiting.</p>
+        <p className="cal-intro">Pick a free date to send a booking request. <b>Red dates are booked</b>, striped dates I’m away, and gold dates already have a request waiting.</p>
       </div>
       <div className="cal-wrap">
         <div className="cal">
@@ -30,7 +30,7 @@ export default function Booking() {
           <div className="cal-grid" id="calGrid" />
           <div className="cal-legend">
             <span><i className="lg" />FREE</span><span><i className="lg part" />HALF DAY BOOKED</span><span><i className="lg booked" />FULL DAY BOOKED</span>
-            <span><i className="lg leave" />STUDIO LEAVE</span><span><i className="lg req" />REQUESTED</span>
+            <span><i className="lg leave" />AWAY</span><span><i className="lg req" />REQUESTED</span>
           </div>
         </div>
         <aside className="cal-panel" id="calPanel" aria-live="polite" />

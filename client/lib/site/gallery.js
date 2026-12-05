@@ -11,6 +11,10 @@ export function startGallery({items:ALL, openLB, gsap, signal}) {
   let filter = 'All', shown = PAGE, list = ALL;
   const cats = ['All', ...new Set(ALL.map(x => x.category).filter(Boolean))];
   const grid$ = $('ggrid');
+  // nothing on the website yet: the gallery and the links to it stay out of sight until the first upload
+  const none = !ALL.length;
+  $('gallery').style.display = none ? 'none' : '';
+  document.querySelectorAll('a[href="#gallery"], a[href="/#gallery"]').forEach(a => { a.style.display = none ? 'none' : ''; });
   // near the screen: start loading the next quality step; films play only while in view
   const playIO = new IntersectionObserver(es => es.forEach(e => {
     if (e.isIntersecting && e.target._wake) e.target._wake();

@@ -134,6 +134,26 @@ body{font-family:'Inter Tight',system-ui,sans-serif;color:var(--ink);background:
 #artist.js .ar-in{opacity:0;transform:translateY(18px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
 #artist.js .ar-word{transform:translateY(105%);transition:transform 1s cubic-bezier(.16,.84,.3,1)}
 #artist.js .ar-in.on,#artist.js .ar-word.on{opacity:1;transform:none}
+/* his films on YouTube — a picture of each; tap to play it right here */
+.ar-films{max-width:1440px;margin:0 auto;padding:0 clamp(20px,4vw,64px) clamp(70px,9vh,110px)}
+.ar-films-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px;padding-top:34px;border-top:1px solid var(--line)}
+.ar-films-head h3{font-weight:400;font-size:clamp(28px,3.4vw,44px);letter-spacing:-.04em;line-height:1;margin-top:10px}
+.ar-yt{font:500 11px 'IBM Plex Mono',monospace;letter-spacing:.1em;color:var(--mid);text-decoration:none;border-bottom:1px solid var(--line2);padding-bottom:3px}
+.ar-yt:hover{color:var(--ink);border-color:var(--ink)}
+.ar-film-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:clamp(12px,1.6vw,22px)}
+.ar-film{margin:0;min-width:0}
+.ar-film-box{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000;border:1px solid var(--line)}
+.ar-film-box button{all:unset;position:absolute;inset:0;cursor:pointer;display:block}
+.ar-film-box button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ar-film-box img{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(.82) saturate(.95);transition:transform .7s cubic-bezier(.2,.7,.2,1),filter .4s}
+.ar-film-box button:hover img{transform:scale(1.04);filter:brightness(.95)}
+.ar-play{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;display:grid;place-items:center;border-radius:50%;background:rgba(10,10,11,.55);border:1px solid rgba(244,241,234,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .3s,transform .3s}
+.ar-play svg{width:22px;height:22px;margin-left:3px;fill:var(--ink)}
+.ar-film-box button:hover .ar-play{background:var(--ink);transform:scale(1.06)}
+.ar-film-box button:hover .ar-play svg{fill:var(--bg)}
+.ar-film-box iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ar-film figcaption{margin-top:10px;font-size:14px;line-height:1.35;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ar-more{margin-top:22px}
 @media (max-width:900px){
   .ar-wrap{grid-template-columns:1fr;min-height:0;padding:72px 20px 80px;gap:28px}
   .ar-frame{width:min(100%,440px)}
@@ -409,7 +429,6 @@ body{font-family:'Inter Tight',system-ui,sans-serif;color:var(--ink);background:
 .rv-gate-t{font-size:clamp(20px,1.8vw,26px);letter-spacing:-.02em;line-height:1.2;margin:4px 0 0}
 .rv-gate .cp-txt{max-width:380px;margin:0}
 
-.rv-gsoon{font:11px/1 'IBM Plex Mono',monospace;letter-spacing:.2em;color:var(--gold);margin:12px 0 0}
 .rv-gate .cp-err:empty{display:none}
 .rv-who{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.025)}
 .rv-who-av{width:34px;height:34px;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:rgba(232,199,112,.18);color:var(--gold);font-size:12px;font-weight:600}

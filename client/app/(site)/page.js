@@ -19,7 +19,7 @@ async function get(path) {
   try {
     const r = await fetch(API + '/api' + path, {cache: 'no-store', signal: AbortSignal.timeout(3000)});
     return r.ok ? await r.json() : null;
-  } catch { return null; } // API down: the browser tries again, then falls back to the samples
+  } catch { return null; } // API down: the browser tries again
 }
 
 export default async function Home() {
@@ -31,14 +31,14 @@ export default async function Home() {
       {/* the first camera frame starts downloading straight away */}
       <link rel="preload" as="image" href="/dslr/f001.webp?v=2" media="(min-width: 700px)" />
       <link rel="preload" as="image" href="/dslr/m/f001.webp?v=2" media="(max-width: 699px)" />
-      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd([organizationLd(), websiteLd(), personLd()].filter(Boolean))} />
-      <Stage />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd([organizationLd(content.profile), websiteLd(), personLd(content.profile)].filter(Boolean))} />
+      <Stage hasGallery={(content.gallery || []).length > 0} />
       <Booking />
       <Gallery items={content.gallery} />
-      <Artist />
+      <Artist profile={content.profile} />
       <Reviews reviews={content.reviews || []} />
-      <Contact />
-      <SiteFooter />
+      <Contact profile={content.profile} />
+      <SiteFooter profile={content.profile} />
       <Lightbox />
       <SiteRuntime site={site} booking={booking} />
     </>
