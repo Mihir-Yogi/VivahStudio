@@ -9,7 +9,7 @@
    ===================================================================== */
 import crypto from 'node:crypto';
 import {slotsOf, slotText, clashes, mins, t12} from '@vivah/shared';
-import {answer, reminderFor, todayIn, addDays, choose, menu, isGreeting, NOT_UNDERSTOOD, BUTTON, followUps, nice} from './bot-brain.js';
+import {answer, reminderFor, todayIn, addDays, choose, menu, isGreeting, NOT_UNDERSTOOD, BUTTON, followUps, nice, kicker, clean} from './bot-brain.js';
 
 const env = k => (process.env[k] || '').trim();
 
@@ -37,57 +37,79 @@ async function tg(cfg, method, body) {
   if (!data.ok) throw new Error(`Telegram ${method}: ${data.description || r.status}`);
   return data.result;
 }
-// the answers are written with WhatsApp-style *bold* and _italic_; Telegram gets them as HTML
+// the answers are written with light marks — `LABEL` (the site's mono caps), *bold*, _italic_ and
+// "> " lines for a quote — and reach Telegram as HTML
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-export const toHtml = s => esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:]|$)/gm, '$1<i>$2</i>');
+export const toHtml = s => esc(s)
+  .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+  .replace(/\*([^*\n]+)\*/g, '<b>$1</b>')
+  .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:]|$)/gm, '$1<i>$2</i>')
+  // a quote is its own block, so the line break after it is dropped (else it shows as an extra gap)
+  .replace(/(?:^&gt; .*(?:\n|$))+/gm, m => `<blockquote>${m.replace(/^&gt; /gm, '').replace(/\n$/, '')}</blockquote>`)
+  .replace(/\n+$/, '');
 const keyboard = ids => ({inline_keyboard:[ids.slice(0, 3).map(id => ({text:BUTTON[id], callback_data:id}))]});
 const sendTg = (cfg, chat, text, markup) => tg(cfg, 'sendMessage', {chat_id:chat, text:toHtml(text).slice(0, 4000), parse_mode:'HTML',
   disable_web_page_preview:true, ...(markup ? {reply_markup:markup} : {})});
 
-// a menu from bot-brain (list of rows with live previews) -> one message with a button per option
+// a menu from bot-brain (list of rows with live previews) -> one quiet overview with a button per option
 function sendMenu(cfg, chat, list, intro) {
   const rows = list.action.sections.flatMap(s => s.rows);
-  const text = [intro || list.body.text, '', ...rows.map(r => `*${r.title}* — ${r.description}`)].join('\n');
+  // the overview shows live facts only; "Months" and "Summary" are just buttons
+  const facts = rows.filter(r => !['months', 'summary'].includes(r.id));
+  const text = [intro || list.body.text, '', ...facts.map(r => `*${r.title}* — ${r.description}`), ...(list.footer && !intro ? ['', list.footer.text] : [])].join('\n');
   const buttons = [];
   for (let i = 0; i < rows.length; i += 2) buttons.push(rows.slice(i, i + 2).map(r => ({text:r.title, callback_data:r.id.slice(0, 60)})));
   return sendTg(cfg, chat, text, {inline_keyboard:buttons});
 }
 
 // half-day choices offered in Telegram (other hours can be set in the admin)
-const HALVES = {m:['09:00', '13:00', '🌅 Morning'], a:['13:00', '18:00', '☀️ Afternoon'], e:['18:00', '23:00', '🌙 Evening']};
-const plain = s => String(s ?? '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim(); // client text never turns into bold/italic
+const HALVES = {m:['09:00', '13:00', 'Morning'], a:['13:00', '18:00', 'Afternoon'], e:['18:00', '23:00', 'Evening']};
+const hours = (f, t) => `${t12(f)} – ${t12(t)}`;
 
 export function botRoutes(api, {store, getCalendar, onChange = () => {}}) {
   const cfg = botConfig();
   const live = async () => ({calendar:await getCalendar(), requests:await store.listRequests(), today:todayIn(cfg.tz)});
 
-  /* ---------- new date requests: instant alert with Approve / Decline / See on calendar ---------- */
+  /* ---------- date requests: a card with Approve / Decline / Calendar ---------- */
   const site = async () => { const s = await store.getMeta('telegram:site'); return typeof s === 'string' && /^[a-z0-9.-]+(:\d+)?$/i.test(s) ? s : ''; };
   async function calendarButton(date) {
     const host = await site();
-    return host ? {text:'📅 See on calendar', url:`https://${host}${cfg.adminPath}?date=${date}#bookings`} : {text:'📅 See this day', callback_data:'rq:day:' + date};
+    return host ? {text:'📅 Calendar', url:`https://${host}${cfg.adminPath}?date=${date}#bookings`} : {text:'📅 This day', callback_data:'rq:day:' + date};
   }
   // what else is on that date: bookings, leave, and other families waiting for the same day
   function clashLines(r, {calendar, requests}) {
     const out = [], slots = slotsOf(calendar.booked[r.date]);
-    if (calendar.leave[r.date]) out.push('⚠️ You marked this day as *leave*.');
-    if (slots.some(x => x.full)) out.push(`⚠️ This date is *already booked*: ${plain(slots.map(x => x.label).join(', '))}`);
-    else if (slots.length) out.push(`⚠️ Part of this day is booked: ${slots.map(x => `${slotText(x)} (${plain(x.label)})`).join(', ')}`);
-    const others = requests.filter(x => x.kind !== 'message' && x.id !== r.id && x.date === r.date && x.status === 'pending');
-    if (others.length) out.push(`⚠️ *${others.length} other request${others.length > 1 ? 's' : ''}* for this date ${others.length > 1 ? 'are' : 'is'} also waiting:`,
-      ...others.map(x => `   • ${plain(x.name)} — ${plain(x.event)} · ${plain(x.phone)}`));
-    return out;
+    if (calendar.leave[r.date]) out.push(`🌴 *On leave*${/^(studio )?leave$/i.test(calendar.leave[r.date]) ? '' : ` — ${clean(calendar.leave[r.date])}`}`);
+    for (const x of slots) out.push(`*${x.full ? 'Full day' : slotText(x)}* — ${clean(x.label || 'Booked')}`);
+    for (const x of requests.filter(x => x.kind !== 'message' && x.id !== r.id && x.date === r.date && x.status === 'pending'))
+      out.push(`⏳ _Request waiting_ — ${clean(x.name)}, ${clean(x.event)} · ${clean(x.phone)}`);
+    return out.length ? ['', '⚠️ `ALSO ON THIS DATE`', ...out] : [];
   }
-  function requestText(r, ctx, status) {
-    const lines = [status ? '📩 *Date request*' : '📩 *New date request*', '', `📅 *${nice(r.date)}*`, `🎉 ${plain(r.event)}`, `👤 ${plain(r.name)}`, `📞 ${plain(r.phone)}`];
-    if (r.note) lines.push(`💬 “${plain(r.note)}”`);
-    if (status) lines.push('', status);
-    else { const c = clashLines(r, ctx); if (c.length) lines.push('', ...c); lines.push('', 'Call them, then tap below.'); }
+  // label: the kicker on top ("New request", "Request", "Approved"…); end: what follows the card
+  const ICON = {'New request':'🔔', Request:'⏳', Approved:'✅', Declined:'❌'};
+  function requestText(r, ctx, {label = 'New request', end} = {}) {
+    const lines = [kicker(label, ICON[label]), `*${nice(r.date)}*`, clean(r.event), '', `*${clean(r.name)}*`, `📞 ${clean(r.phone)}`];
+    if (r.note) lines.push(`> ${clean(r.note)}`);
+    if (end) lines.push('', end);
+    else lines.push(...clashLines(r, ctx), '', '_Call them, then choose below._');
     return lines.join('\n');
   }
   const mainButtons = async r => ({inline_keyboard:[
-    [{text:'✅ Approve full day', callback_data:'rq:full:' + r.id}, {text:'🕘 Half day…', callback_data:'rq:half:' + r.id}],
+    [{text:'✅ Approve · full day', callback_data:'rq:full:' + r.id}, {text:'🕘 Approve · half day', callback_data:'rq:half:' + r.id}],
     [{text:'❌ Decline', callback_data:'rq:no:' + r.id}, await calendarButton(r.date)]]});
+
+  // "Requests": every request still waiting gets its own card with the same buttons as the alert
+  const MAX_CARDS = 10;
+  async function sendPending(chat) {
+    const ctx = await live();
+    const list = ctx.requests.filter(r => r.kind !== 'message' && r.status === 'pending' && r.date >= ctx.today).sort((a, b) => a.date.localeCompare(b.date));
+    if (!list.length) return sendTg(cfg, chat, [kicker('Requests'), 'No requests waiting. All caught up.'].join('\n'), keyboard(['menu', 'tomorrow', 'next']));
+    await sendTg(cfg, chat, [kicker('Requests', '⏳'), `*${list.length} waiting for your call*`, '_Call each family, then approve or decline below._',
+      ...(list.length > MAX_CARDS ? [`_The first ${MAX_CARDS} by date are below; the rest are in the admin._`] : [])].join('\n'));
+    for (const r of list.slice(0, MAX_CARDS)) await sendTg(cfg, chat, requestText(r, ctx, {label:'Request'}), await mainButtons(r));
+    return sendTg(cfg, chat, '_That’s everything._', keyboard(['menu', 'tomorrow', 'next']));
+  }
+  const asksForRequests = text => /\b(request|requests|pending|waiting|approve)\b/i.test(text) && !/\b(message|messages|msg|enquir|inquir|contact)/i.test(text);
 
   async function notifyRequest(r) {
     if (!cfg.telegram || !cfg.admins.length) return;
@@ -119,31 +141,29 @@ export function botRoutes(api, {store, getCalendar, onChange = () => {}}) {
     if (act === 'day') return sendTg(cfg, chat, answer(a, await live()), keyboard(['menu', 'requests', 'next']));
     const id = act === 'hs' || act === 'hsok' ? b : a;
     const ctx = await live(), r = ctx.requests.find(x => x.id === id && x.kind !== 'message');
-    if (!r) return edit(tap, '🗑️ This request was deleted.');
+    if (!r) return edit(tap, [kicker('Request'), 'This request was deleted.'].join('\n'));
     const cal = {inline_keyboard:[[await calendarButton(r.date)]]};
-    if (r.status !== 'pending') {
-      const was = r.status === 'approved' ? `✅ *Already approved* — ${r.cover === 'half' ? `${t12(r.from)} – ${t12(r.to)}` : 'full day'}` : '❌ *Already declined*';
-      return edit(tap, requestText(r, ctx, was), cal);
-    }
-    const back = {text:'↩️ Back', callback_data:'rq:back:' + r.id};
-    if (act === 'back') return edit(tap, requestText(r, ctx), await mainButtons(r));
-    if (act === 'half') return edit(tap, requestText(r, ctx) + '\n\n🕘 *Which part of the day?*', {inline_keyboard:[
-      Object.entries(HALVES).map(([k, [f, t, name]]) => ({text:`${name} ${t12(f)}–${t12(t)}`, callback_data:`rq:hs:${k}:${r.id}`})).slice(0, 2),
-      [{text:`${HALVES.e[2]} ${t12(HALVES.e[0])}–${t12(HALVES.e[1])}`, callback_data:'rq:hs:e:' + r.id}, back]]});
-    if (act === 'no') return edit(tap, requestText(r, ctx) + `\n\n❓ *Decline ${plain(r.name)}'s request?* The date stays free on the website.`, {inline_keyboard:[
-      [{text:'❌ Yes, decline', callback_data:'rq:nook:' + r.id}, back]]});
+    if (r.status !== 'pending') return edit(tap, requestText(r, ctx, r.status === 'approved'
+      ? {label:'Approved', end:`_Already approved — ${r.cover === 'half' ? hours(r.from, r.to) : 'full day'}._`}
+      : {label:'Declined', end:'_Already declined._'}), cal);
+    const back = {text:'↩ Back', callback_data:'rq:back:' + r.id};
+    const ask = (q, rows) => edit(tap, requestText(r, ctx, {label:'Request', end:q}), {inline_keyboard:rows});
+    if (act === 'back') return edit(tap, requestText(r, ctx, {label:'Request'}), await mainButtons(r));
+    if (act === 'half') return ask('*Which part of the day?*', [
+      ...Object.entries(HALVES).map(([k, [f, t, name]]) => [{text:`${name} · ${hours(f, t)}`, callback_data:`rq:hs:${k}:${r.id}`}]), [back]]);
+    if (act === 'no') return ask(`*Decline ${clean(r.name)}’s request?*\n_The date stays open on the website._`, [[{text:'❌ Yes, decline', callback_data:'rq:nook:' + r.id}, back]]);
     if (act === 'nook') {
       await store.updateRequest(r.id, {status:'declined'}); onChange();
-      return edit(tap, requestText(r, ctx, '❌ *Declined* — the date stays free on the website.'), cal);
+      return edit(tap, requestText(r, ctx, {label:'Declined', end:'_Declined — the date stays open on the website._'}), cal);
     }
     const half = act === 'hs' || act === 'hsok', slot = half && HALVES[a];
     if (half && !slot) return;
     if (act === 'full' || act === 'fullok' || half) {
       const [from, to] = half ? slot : [];
       const done = await approve(r, half ? 'half' : 'full', from, to, act === 'fullok' || act === 'hsok');
-      if (!done) return edit(tap, requestText(r, ctx) + '\n\n⚠️ *Those hours are already booked or marked as leave.* Approve anyway and replace what is on the calendar for this date?',
-        {inline_keyboard:[[{text:'✅ Yes, replace', callback_data:half ? `rq:hsok:${a}:${r.id}` : 'rq:fullok:' + r.id}, back]]});
-      return edit(tap, requestText(r, ctx, `✅ *Approved* — ${half ? `${t12(from)} – ${t12(to)}` : 'full day'} booked. The date now shows as booked on the website.`), cal);
+      if (!done) return ask('⚠️ *These hours are already taken.*\n_Approve anyway and replace what is on the calendar for this date?_',
+        [[{text:'⚠️ Replace and approve', callback_data:half ? `rq:hsok:${a}:${r.id}` : 'rq:fullok:' + r.id}, back]]);
+      return edit(tap, requestText(r, ctx, {label:'Approved', end:`*Booked* — ${half ? `${slot[2].toLowerCase()}, ${hours(from, to)}` : 'full day'}.\n_The date now shows as booked on the website._`}), cal);
     }
   }
 
@@ -151,16 +171,18 @@ export function botRoutes(api, {store, getCalendar, onChange = () => {}}) {
   async function onText(chat, raw) {
     const ctx = await live(), text = String(raw || '').replace(/^\/+/, '').replace(/@\w+$/, '').slice(0, 500);
     if (!text || isGreeting(text)) return sendMenu(cfg, chat, menu(ctx));
+    if (asksForRequests(text)) return sendPending(chat);
     // "/tomorrow", "/next", "/free" … work as commands
     if (/^(today|tomorrow|next|week|nextweek|free|requests|messages|summary|months)$/i.test(text.trim())) {
       const picked = choose(text.toLowerCase().trim(), ctx);
       return picked.list ? sendMenu(cfg, chat, picked.list) : sendTg(cfg, chat, picked.text, keyboard(picked.buttons));
     }
     const a = answer(text, ctx);
-    if (a.startsWith(NOT_UNDERSTOOD)) return sendMenu(cfg, chat, menu(ctx), `${NOT_UNDERSTOOD} Pick an option below instead:`);
+    if (a.startsWith(NOT_UNDERSTOOD)) return sendMenu(cfg, chat, menu(ctx), `${kicker('Assistant')}\n*${NOT_UNDERSTOOD}*\n_Pick an option below, or type a date like 14 feb._`);
     return sendTg(cfg, chat, a, keyboard(['menu', 'tomorrow', 'next']));
   }
   async function onTap(chat, id) {
+    if (id === 'requests') return sendPending(chat);
     const r = choose(String(id).slice(0, 40), await live());
     return r.list ? sendMenu(cfg, chat, r.list) : sendTg(cfg, chat, r.text, keyboard(r.buttons || followUps(id)));
   }
@@ -184,7 +206,7 @@ export function botRoutes(api, {store, getCalendar, onChange = () => {}}) {
           else if (msg) await onText(chat, msg.text);
         } else if (chat && msg && !cfg.admins.length) {
           // setup: until his ID is saved, the bot tells him what it is (nothing private is shown)
-          await sendTg(cfg, chat, `👋 Almost ready! Your Telegram ID is *${from}*.\nAdd it in Vercel as TELEGRAM_ADMIN_IDS, then redeploy.`);
+          await sendTg(cfg, chat, [kicker('Setup'), '*Almost ready.*', `Your Telegram ID is \`${from}\``, '_Add it in Vercel as TELEGRAM_ADMIN_IDS, then redeploy._'].join('\n'));
         } // anyone else gets no reply at all
       }
     } catch (e) { console.error('telegram webhook', e.message); }
@@ -203,7 +225,12 @@ export function botRoutes(api, {store, getCalendar, onChange = () => {}}) {
       await tg(cfg, 'setMyCommands', {commands:[
         {command:'menu', description:'Show the menu'}, {command:'today', description:'Today'}, {command:'tomorrow', description:'Tomorrow'},
         {command:'next', description:'Next booking'}, {command:'free', description:'Free dates (next 30 days)'}, {command:'requests', description:'Requests waiting'},
+        {command:'summary', description:'Summary'},
       ]}).catch(() => {});
+      // the bot's own profile: what shows before "Start" and on its profile page
+      await tg(cfg, 'setMyDescription', {description:'VIVAH by Mahendra Yogi — wedding and baby shower photography & films.\n\n'
+        + 'A private booking assistant: the calendar at a glance, new date requests to approve or decline, and a reminder the evening before every booking.'}).catch(() => {});
+      await tg(cfg, 'setMyShortDescription', {short_description:'VIVAH by Mahendra Yogi · private booking assistant'}).catch(() => {});
       await store.setMeta('telegram:site', host.toLowerCase()); // for the "See on calendar" button in alerts
       res.json({ok:true, connected:url, admins:cfg.admins.length});
     } catch (e) { console.error('telegram connect', e.message); res.status(502).json({error:'Telegram did not accept the connection — check TELEGRAM_BOT_TOKEN'}); }

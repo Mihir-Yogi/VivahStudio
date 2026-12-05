@@ -2,8 +2,8 @@
    THE ARTIST — the photographer's portrait comes into focus.
    As the section scrolls in, the photo pulls from soft to sharp like a
    lens focusing, while a camera autofocus box hunts and then locks onto
-   his bald head (gold, "FOCUS LOCKED"); a glint of light then sweeps
-   across it. On a computer the portrait leans gently toward the mouse.
+   his head (gold, "FOCUS LOCKED"). On a computer the portrait leans
+   gently toward the mouse.
    Without this script (or with reduced motion) everything simply shows.
    ===================================================================== */
 import {$} from './util';
@@ -12,7 +12,7 @@ export function startArtist({gsap:G, signal}) {
   const sec = $('artist');
   if (!sec) return {destroy() {}};
   const frame = sec.querySelector('.ar-frame'), photo = sec.querySelector('.ar-photo'), glow = sec.querySelector('.ar-glow'),
-    ring = sec.querySelector('.ar-ring'), shine = sec.querySelector('.ar-shine'), focus = $('arFocus'), af = $('arAf'), state = $('arState');
+    ring = sec.querySelector('.ar-ring'), focus = $('arFocus'), af = $('arAf'), state = $('arState');
   const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
   sec.classList.add('js');
 
@@ -24,14 +24,10 @@ export function startArtist({gsap:G, signal}) {
   }), {rootMargin:'0px 0px -8% 0px'});
   steps.forEach(el => io.observe(el));
 
-  let locked = null, sweep = null;
+  let locked = null;
   const lock = on => {
     if (on === locked) return;
     locked = on;
-    sweep?.kill(); sweep = null;
-    // the moment focus locks, light sweeps across the bald head — then again every couple of seconds
-    shine.style.opacity = on && !REDUCE ? 1 : 0;
-    if (on && !REDUCE) sweep = G.fromTo(shine, {backgroundPosition:'120% 0'}, {backgroundPosition:'-20% 0', duration:.9, ease:'power2.inOut', repeat:-1, repeatDelay:1.6});
     focus.classList.toggle('locked', on); sec.classList.toggle('locked', on);
     af.textContent = on ? '● FOCUS LOCKED' : 'AF · SEARCHING';
     state.textContent = on ? 'LOCKED' : 'AF-C';
@@ -70,8 +66,8 @@ export function startArtist({gsap:G, signal}) {
 
   return {
     destroy() {
-      tl.scrollTrigger?.kill(); tl.kill(); sweep?.kill(); io.disconnect();
-      G.set([photo, glow, ring, focus, shine], {clearProps:'all'});
+      tl.scrollTrigger?.kill(); tl.kill(); io.disconnect();
+      G.set([photo, glow, ring, focus], {clearProps:'all'});
       sec.classList.remove('js', 'locked');
     },
   };

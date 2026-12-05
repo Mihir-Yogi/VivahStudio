@@ -97,33 +97,37 @@ function dayInfo(k, cal, requests) {
 const phoneFor = (slot, approved, slotCount) => {
   // by name; only guess when the day has a single booking and a single approved request
   const r = approved.find(x => slot.label && slot.label.includes(x.name)) || (approved.length === 1 && slotCount === 1 ? approved[0] : null);
-  return r && r.phone ? ` · 📞 ${r.phone}` : '';
+  return r && r.phone ? ` · ${clean(r.phone)}` : '';
 };
+// client text never turns into formatting
+export const clean = s => String(s ?? '').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+// the small mono label on top of every message, like the website's "02 — BOOKINGS"
+// an icon only where it tells something at a glance (alert, status, warning)
+export const kicker = (label, icon) => (icon ? icon + ' ' : '') + '`VIVAH · ' + label.toUpperCase() + '`';
+const slotName = s => s.full ? 'Full day' : slotText(s);
 function dayLines(d, {withFree = true} = {}) {
   const out = [];
-  if (d.leave) out.push(`🌴 On leave${d.leave && !/^(studio )?leave$/i.test(d.leave) ? ` — ${d.leave}` : ''}`);
-  for (const s of d.slots) out.push(`📸 ${s.full ? 'FULL DAY' : slotText(s)} — ${s.label || 'Booked'}${phoneFor(s, d.approved, d.slots.length)}`);
-  for (const r of d.pending) out.push(`⏳ Request waiting — ${r.name}, ${r.event} · 📞 ${r.phone}`);
-  if (!out.length && withFree) out.push('✅ Free — no bookings.');
-  else if (!d.full && d.slots.length && withFree) out.push('✅ The rest of the day is free.');
+  if (d.leave) out.push(`🌴 *On leave*${d.leave && !/^(studio )?leave$/i.test(d.leave) ? ` — ${clean(d.leave)}` : ''}`);
+  for (const s of d.slots) out.push(`*${slotName(s)}* — ${clean(s.label || 'Booked')}${phoneFor(s, d.approved, d.slots.length)}`);
+  for (const r of d.pending) out.push(`⏳ _Request waiting_ —${clean(r.name)}, ${clean(r.event)} · ${clean(r.phone)}`);
+  if (!out.length && withFree) out.push('✅ Free — nothing booked.');
+  else if (!d.full && d.slots.length && withFree) out.push('_The rest of the day is free._');
   return out;
 }
-const cap = lines => lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES), `…and ${lines.length - MAX_LINES} more. Ask about a shorter range to see them.`] : lines;
+const cap = lines => lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES), `_…and ${lines.length - MAX_LINES} more. Ask about a shorter range to see them._`] : lines;
 
-export const NOT_UNDERSTOOD = '🤔 Sorry, I didn’t catch that.';
+export const NOT_UNDERSTOOD = 'Sorry, I didn’t catch that.';
 export const isGreeting = q => !String(q || '').trim() || /^(hi|hii+|hello|hey|hy|help|menu|start|options|\?|namaste)\b/i.test(String(q).trim());
 
 export const HELP = [
-  '👋 *VIVAH assistant*',
-  'Ask me in your own words, for example:',
-  '• _tomorrow_ · _today_ · _saturday_',
-  '• _do I have anything on 14 feb?_',
-  '• _this week_ · _next week_ · _march_',
-  '• _next booking_',
-  '• _free dates next month_',
-  '• _requests_ (waiting for your reply)',
-  '• _messages_ (from the contact form)',
-  '• _summary_',
+  kicker('Assistant'),
+  '*Ask in your own words.*',
+  '',
+  'Today · Tomorrow · Saturday',
+  'Anything on 14 Feb?',
+  'This week · Next week · March',
+  'Next booking · Free dates next month',
+  'Requests · Messages · Summary',
 ].join('\n');
 
 /* ---------- the reply ---------- */
@@ -138,23 +142,24 @@ export function answer(text, {calendar, requests, today}) {
   const bookedDays = Object.keys(cal.booked).filter(k => k >= today && slotsOf(cal.booked[k]).length).sort();
 
   if (/\b(message|messages|msg|msgs|enquir|inquir|contact)/.test(q)) {
-    if (!newMsgs.length) return '📭 No new messages from the contact form.';
-    return cap([`💬 *${newMsgs.length} new message${newMsgs.length > 1 ? 's' : ''}*`, ...newMsgs.flatMap(r =>
-      [``, `*${r.name}*${r.event ? ` — ${r.event}` : ''} · ${r.email || r.phone}`, `“${r.note}”`])]).join('\n');
+    if (!newMsgs.length) return [kicker('Messages'), 'No new messages from the contact form.'].join('\n');
+    return cap([kicker('Messages', '💬'),`*${newMsgs.length} new message${newMsgs.length > 1 ? 's' : ''}*`, ...newMsgs.flatMap(r =>
+      ['', `*${clean(r.name)}*${r.event ? ` — ${clean(r.event)}` : ''}`, clean(r.email || r.phone), `> ${clean(r.note)}`])]).join('\n');
   }
   if (/\b(request|requests|pending|waiting|approve)/.test(q)) {
-    if (!pendingReqs.length) return '✅ No booking requests waiting. All caught up!';
-    return cap([`⏳ *${pendingReqs.length} request${pendingReqs.length > 1 ? 's' : ''} waiting for your call*`, ...pendingReqs.map(r =>
-      `• ${short(r.date)} — ${r.name}, ${r.event} · 📞 ${r.phone}${r.note ? ` · “${r.note}”` : ''}`), '', 'Approve them in the admin after the call.']).join('\n');
+    if (!pendingReqs.length) return [kicker('Requests'), 'No requests waiting. All caught up.'].join('\n');
+    return cap([kicker('Requests', '⏳'), `*${pendingReqs.length} waiting for your call*`, '', ...pendingReqs.map(r =>
+      `*${short(r.date)}* — ${clean(r.name)}, ${clean(r.event)} · ${clean(r.phone)}`)]).join('\n');
   }
   if (/\b(summary|status|overview|update|report)\b/.test(q)) {
-    const next = bookedDays[0];
-    return [`📋 *Summary — ${nice(today)}*`, '',
-      `Today: ${dayLines(dayInfo(today, cal, live)).join(' / ')}`,
-      `Tomorrow: ${dayLines(dayInfo(addDays(today, 1), cal, live)).join(' / ')}`,
-      next ? `Next booking: ${short(next)} — ${slotsOf(cal.booked[next]).map(s => s.label || 'Booked').join(', ')}` : 'Next booking: none on the calendar',
-      `Bookings in the next 30 days: ${bookedDays.filter(k => k <= addDays(today, 30)).length}`,
-      `Requests waiting: ${pendingReqs.length}`, `New messages: ${newMsgs.length}`].join('\n');
+    const next = bookedDays[0], n30 = bookedDays.filter(k => k <= addDays(today, 30)).length;
+    return [kicker('Summary'), `*${nice(today)}*`, '',
+      `*Today* — ${dayPreview(today, cal, live)}`,
+      `*Tomorrow* — ${dayPreview(addDays(today, 1), cal, live)}`,
+      `*Next booking* — ${next ? `${short(next)}, ${slotsOf(cal.booked[next]).map(s => clean(s.label || 'Booked')).join(', ')}` : 'none on the calendar'}`,
+      `*Next 30 days* — ${n30 ? `${n30} booked day${n30 === 1 ? '' : 's'}` : 'nothing booked'}`,
+      `*Requests* — ${pendingReqs.length ? `${pendingReqs.length} waiting` : 'none waiting'}`,
+      `*Messages* — ${newMsgs.length ? `${newMsgs.length} new` : 'none new'}`].join('\n');
   }
 
   const when = parseWhen(q, today);
@@ -162,49 +167,52 @@ export function answer(text, {calendar, requests, today}) {
   const wantsLeave = /\bleave|holiday|off\b/.test(q) && !wantsFree;
 
   if (!when && /\b(next|upcoming|coming|soon)\b/.test(q)) {
-    if (!bookedDays.length) return '📅 No upcoming bookings on the calendar yet.';
+    if (!bookedDays.length) return [kicker('Next booking'), 'No upcoming bookings on the calendar yet.'].join('\n');
     const k = bookedDays[0], d = dayInfo(k, cal, live);
     const after = bookedDays.slice(1, 4);
-    return [`📅 *Next booking: ${nice(k)}*${k === today ? ' (today)' : k === addDays(today, 1) ? ' (tomorrow)' : ''}`, ...dayLines(d, {withFree:false}),
-      ...(after.length ? ['', 'After that:', ...after.map(x => `• ${short(x)} — ${slotsOf(cal.booked[x]).map(s => s.label || 'Booked').join(', ')}`)] : [])].join('\n');
+    return [kicker(k === today ? 'Next booking · today' : k === addDays(today, 1) ? 'Next booking · tomorrow' : 'Next booking'),
+      `*${nice(k)}*`, ...dayLines(d, {withFree:false}),
+      ...(after.length ? ['', '_After that_', ...after.map(x => `*${short(x)}* — ${slotsOf(cal.booked[x]).map(s => clean(s.label || 'Booked')).join(', ')}`)] : [])].join('\n');
   }
-  if (when && when.invalid) return '🤔 That date doesn’t exist — please check the day and month (e.g. _14 feb_ or _14/2_).';
+  if (when && when.invalid) return 'That date doesn’t exist. Try _14 feb_ or _14/2_.';
   if (!when && wantsFree) return answer(q + ' this month', {calendar, requests, today});
   // "my bookings", "any shoots?", "schedule" with no date: the coming 30 days
   if (!when && /\b(booking|bookings|booked|schedule|shoot|shoots|event|events|dates|calendar|work|busy)\b/.test(q))
     return answer(q + ' __next30', {calendar, requests, today});
   if (!when) return `${NOT_UNDERSTOOD}\n\n${HELP}`;
 
+  const Label = when.label.replace(/^./, c => c.toUpperCase());
   if (when.single) {
     const d = dayInfo(when.from, cal, live), past = when.from < today;
-    return [`📅 *${nice(when.from)}*${when.from === today ? ' (today)' : when.from === addDays(today, 1) ? ' (tomorrow)' : ''}${past ? ' — this date has passed' : ''}`, ...dayLines(d)].join('\n');
+    const tag = when.from === today ? 'Today' : when.from === addDays(today, 1) ? 'Tomorrow' : past ? 'Past date' : 'Date';
+    return [kicker(tag), `*${nice(when.from)}*`, ...dayLines(d)].join('\n');
   }
 
   const days = range(when.from, when.to).map(k => dayInfo(k, cal, live));
   if (wantsFree) {
     const free = days.filter(d => !d.full && !d.leave);
-    if (!free.length) return `😮 No free dates in ${when.label}.`;
+    if (!free.length) return [kicker('Free dates'), `*${Label}*`, 'No free dates.'].join('\n');
     // runs of completely free days are shortened to "Fri, 1 Jan – Sat, 9 Jan"
     const lines = [], plain = d => !d.slots.length && !d.pending.length;
     for (let i = 0; i < free.length; i++) {
       const d = free[i];
-      if (!plain(d)) { lines.push(`• ${short(d.k)}${d.slots.length ? ' — part free' : ''}${d.pending.length ? ' — request waiting' : ''}`); continue; }
+      if (!plain(d)) { lines.push(`${short(d.k)}${d.slots.length ? ' — _part of the day free_' : ''}${d.pending.length ? ' — _request waiting_' : ''}`); continue; }
       let j = i;
       while (j + 1 < free.length && plain(free[j + 1]) && free[j + 1].k === addDays(free[j].k, 1)) j++;
-      lines.push(j > i ? `• ${short(d.k)} – ${short(free[j].k)}` : `• ${short(d.k)}`);
+      lines.push(j > i ? `${short(d.k)} – ${short(free[j].k)}` : short(d.k));
       i = j;
     }
-    return cap([`✅ *Free dates in ${when.label}* (${free.length} day${free.length === 1 ? '' : 's'})`, ...lines]).join('\n');
+    return cap([kicker('Free dates'), `*${Label}* — ${free.length} day${free.length === 1 ? '' : 's'} open`, '', ...lines]).join('\n');
   }
   if (wantsLeave) {
     const lv = days.filter(d => d.leave);
-    return lv.length ? cap([`🌴 *Leave in ${when.label}*`, ...lv.map(d => `• ${short(d.k)} — ${d.leave}`)]).join('\n') : `No leave in ${when.label}.`;
+    return cap([kicker('Leave'), `*${Label}*`, ...(lv.length ? lv.map(d => `${short(d.k)} — ${clean(d.leave)}`) : ['No leave marked.'])]).join('\n');
   }
   const busy = days.filter(d => d.busy || d.pending.length);
-  if (!busy.length) return `✅ Nothing booked in ${when.label} — every day is free.`;
+  if (!busy.length) return [kicker('Schedule'), `*${Label}*`, 'Nothing booked — every day is free.'].join('\n');
   const nBooked = days.filter(d => d.slots.length).length;
-  return cap([`📅 *${when.label.replace(/^./, c => c.toUpperCase())}* — ${nBooked} booked day${nBooked === 1 ? '' : 's'}`,
-    ...busy.flatMap(d => ['', `*${short(d.k)}*`, ...dayLines(d, {withFree:false})])]).join('\n');
+  return cap([kicker('Schedule'), `*${Label}* — ${nBooked} booked day${nBooked === 1 ? '' : 's'}`,
+    ...busy.flatMap(d => ['', `\`${short(d.k).toUpperCase()}\``, ...dayLines(d, {withFree:false})])]).join('\n');
 }
 
 /* ---------- the evening-before reminder ---------- */
@@ -213,7 +221,7 @@ export function reminderFor(k, {calendar, requests}) {
   const d = dayInfo(k, cal, requests);
   if (!d.slots.length) return null; // nothing booked: no message
   return {
-    text:[`⏰ *Reminder: booking tomorrow*`, `*${nice(k)}*`, ...dayLines(d, {withFree:false})].join('\n'),
+    text:[kicker('Reminder · tomorrow', '⏰'),`*${nice(k)}*`, '', ...dayLines(d, {withFree:false})].join('\n'),
     date:nice(k),
   };
 }
@@ -251,22 +259,22 @@ export function menu({calendar, requests, today}) {
   return {
     type:'list',
     header:{type:'text', text:'VIVAH assistant'},
-    body:{text:`📋 What would you like to see? Tap an option below.\n_Live from your calendar · ${short(today)}_`},
-    footer:{text:'Tip: you can also type a date, e.g. 14 feb'},
+    body:{text:`${kicker('Assistant')}\n*${nice(today)}*`},
+    footer:{text:'_Or type a date, e.g. 14 feb._'},
     action:{button:'Choose', sections:[
       {title:'Bookings', rows:[
-        row('today', '📅 Today', dayPreview(today, cal, requests)),
-        row('tomorrow', '🌙 Tomorrow', dayPreview(addDays(today, 1), cal, requests)),
-        row('next', '⏭️ Next booking', upcoming[0] ? `${short(upcoming[0])} · ${slotsOf(cal.booked[upcoming[0]]).map(x => x.label || 'Booked').join(', ')}` : 'None on the calendar'),
-        row('week', '🗓️ This week', nBooked(count(today, addDays(monday, 6)))),
-        row('nextweek', '➡️ Next week', nBooked(count(addDays(monday, 7), addDays(monday, 13)))),
-        row('months', '📆 Pick a month', 'See any month’s bookings'),
+        row('today', 'Today', dayPreview(today, cal, requests)),
+        row('tomorrow', 'Tomorrow', dayPreview(addDays(today, 1), cal, requests)),
+        row('next', 'Next booking', upcoming[0] ? `${short(upcoming[0])}, ${slotsOf(cal.booked[upcoming[0]]).map(x => clean(x.label || 'Booked')).join(', ')}` : 'None on the calendar'),
+        row('week', 'This week', nBooked(count(today, addDays(monday, 6)))),
+        row('nextweek', 'Next week', nBooked(count(addDays(monday, 7), addDays(monday, 13)))),
+        row('months', 'Months', 'Any month’s bookings'),
       ]},
       {title:'More', rows:[
-        row('free', '✅ Free dates', `${free30} free day${free30 === 1 ? '' : 's'} in the next 30 days`),
-        row('requests', '⏳ Requests waiting', pending ? `${pending} waiting for your call` : 'All caught up'),
-        row('messages', '💬 New messages', msgs ? `${msgs} from the contact form` : 'No new messages'),
-        row('summary', '📊 Summary', 'Today, tomorrow and what needs you'),
+        row('free', 'Free dates', `${free30} open in the next 30 days`),
+        row('requests', 'Requests', pending ? `${pending} waiting for your call` : 'None waiting'),
+        row('messages', 'Messages', msgs ? `${msgs} new` : 'None new'),
+        row('summary', 'Summary', 'Today, tomorrow and what needs you'),
       ]},
     ]},
   };
@@ -280,14 +288,14 @@ export function monthsMenu({calendar, today}) {
   for (let i = 0; i < 10; i++) {
     const key = `${y}-${String(m).padStart(2, '0')}`;
     const n = Object.keys(cal.booked).filter(k => k.startsWith(key) && k >= today && slotsOf(cal.booked[k]).length).length;
-    rows.push({id:'m:' + key, title:`${MONTH_NAMES[m - 1]} ${y}`, description:n ? `${n} booked day${n === 1 ? '' : 's'}` : 'Nothing booked yet'});
+    rows.push({id:'m:' + key, title:`${MONTH_NAMES[m - 1].slice(0, 3)} ${y}`, description:n ? `${n} booked day${n === 1 ? '' : 's'}` : 'Nothing booked'});
     if (++m > 12) { m = 1; y++; }
   }
-  return {type:'list', body:{text:'📆 Which month would you like to see?'}, action:{button:'Pick a month', sections:[{title:'Months', rows}]}};
+  return {type:'list', body:{text:`${kicker('Months')}\n*Which month?*`}, action:{button:'Pick a month', sections:[{title:'Months', rows}]}};
 }
 
 // quick buttons under every answer
-export const BUTTON = {menu:'📋 Menu', tomorrow:'🌙 Tomorrow', next:'⏭️ Next booking', requests:'⏳ Requests', today:'📅 Today', months:'📆 Pick a month'};
+export const BUTTON = {menu:'Menu', tomorrow:'Tomorrow', next:'Next booking', requests:'Requests', today:'Today', months:'Months'};
 // the buttons that make sense after an answer (never the one just shown)
 export const followUps = id => ({tomorrow:['menu', 'next', 'today'], next:['menu', 'tomorrow', 'requests'], requests:['menu', 'tomorrow', 'next'],
   months:['menu', 'months', 'next']}[id] || (/^m:/.test(id) ? ['menu', 'months', 'next'] : ['menu', 'tomorrow', 'next']));
