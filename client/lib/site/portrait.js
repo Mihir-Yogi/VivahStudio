@@ -1,0 +1,146 @@
+/* =====================================================================
+   PORTRAIT â€” Mahendra, standing with his camera, as a glowing cloud of dots,
+   behind the headline on the first screen. Built from /hero-portrait.webp: a small
+   light map of the photo (brightness in the colour, the cut-out in the
+   alpha). Every pixel inside the cut-out becomes one dot: brighter parts
+   of the photo give bigger, brighter dots. The dots gather into the face
+   when the page opens, breathe gently, lean towards the pointer and part
+   around it. lib/site/hero.js places it, fades it out on scroll and draws
+   it on the bottom layer, under the headline and the photo ribbon.
+   ===================================================================== */
+import * as THREE from 'three';
+
+const SRC = '/hero-portrait.webp?v=4';
+export const PORTRAIT_ASPECT = 216 / 543; // width / height of the light map (standing, camera in hand)
+const FAR = new THREE.Vector2(99, 99);   // the pointer when it is away
+
+const vs = `
+attribute float lum, seed;
+uniform float time, build, px, lean;
+uniform vec2 mouse;
+varying float vLum, vY, vA;
+void main(){
+  vec3 p = position;
+  // gather: every dot starts scattered and settles into place as the page opens
+  float b = smoothstep(seed * .45, seed * .45 + .55, build);
+  vec3 from = vec3(sin(seed * 91.7) * .8, cos(seed * 47.3) * .7, sin(seed * 13.1) * 1.2);
+  p += from * (1. - b);
+  // breathing
+  p.z += sin(time * .7 + seed * 6.283) * .006;
+  p.xy += vec2(sin(time * .5 + seed * 40.), cos(time * .45 + seed * 31.)) * .0012;
+  // the pointer parts the dots around it
+  vec2 d = p.xy - mouse; float r = length(d);
+  float push = smoothstep(.16, 0., r) * .05;
+  p.xy += (r > 1e-4 ? d / r : vec2(0.)) * push; p.z += push * 2.;
+  vec4 mv = modelViewMatrix * vec4(p, 1.);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = px * (.5 + .75 * lum) * (.6 + .4 * b);
+  vLum = lum; vY = uv.y; vA = b;
+}`;
+const fs = `
+uniform float fade;
+varying float vLum, vY, vA;
+void main(){
+  vec2 c = gl_PointCoord - .5; float d = length(c);
+  if (d > .5) discard;
+  float soft = smoothstep(.5, .1, d);
+  // lavender at the top of the head, pale yellow at the shoulders
+  vec3 col = mix(vec3(.93, .9, .58), vec3(.78, .7, 1.), smoothstep(.1, .85, vY));
+  col *= .3 + .95 * vLum;
+  gl_FragColor = vec4(col, soft * fade * vA * (.35 + .65 * vLum));
+}`;
+
+export function makePortrait({onReady}) {
+  const geo = new THREE.BufferGeometry();
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: vs, fragmentShader: fs, transparent: true, depthTest: false, depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {time: {value: 0}, build: {value: 0}, px: {value: 2}, lean: {value: 0}, fade: {value: 1}, mouse: {value: new THREE.Vector2(99, 99)}},
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false; points.visible = false;
+  let ready = false, rows = 1, buildT = 0;
+
+  let img = null, dead = false;
+  // builds the dots from the light map. Called by the hero once the page is up and the
+  // browser has a free moment, so it never holds up the first screen.
+  // compile: warms the dots' shader up in the background before they are first drawn.
+  async function start(compile) {
+    if (img || dead) return;
+    img = new Image(); img.decoding = 'async'; img.src = SRC;
+    try { await img.decode(); } catch { return; }
+    if (dead) return;
+    // the stipple below already keeps only ~23k dots, so phones get the full set too
+    const step = 1, w = img.naturalWidth, h = img.naturalHeight;
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', {willReadFrequently: true}); ctx.drawImage(img, 0, 0);
+    const px = ctx.getImageData(0, 0, w, h).data;
+    const max = Math.ceil(w / step) * Math.ceil(h / step);
+    const pos = new Float32Array(max * 3), lum = new Float32Array(max), seed = new Float32Array(max), uv = new Float32Array(max * 2);
+    let n = 0;
+    // one dot per pixel inside the cut-out; a unit-high bust, centred at x = 0, feet at y = 0
+    for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
+      const k = (y * w + x) * 4, a = px[k + 3] / 255;
+      if (a < .35 || Math.random() > a) continue;
+      const l = px[k] / 255, xn = x / w - .5, yn = 1 - y / h;
+      // stipple: bright parts (face, the white lens) get many dots, dark clothes few, so he reads clearly
+      if (Math.random() > .16 + .84 * Math.pow(l, 1.4)) continue;
+      // rounded like a bust: the middle comes forward, the edges fall back
+      pos[n * 3] = xn * PORTRAIT_ASPECT + (Math.random() - .5) * .002; pos[n * 3 + 1] = yn;
+      pos[n * 3 + 2] = Math.cos(xn * 2.4) * .14 + (l - .5) * .05;
+      lum[n] = l; seed[n] = Math.random(); uv[n * 2] = xn + .5; uv[n * 2 + 1] = yn;
+      n++;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, n * 3), 3));
+    geo.setAttribute('lum', new THREE.BufferAttribute(lum.subarray(0, n), 1));
+    geo.setAttribute('seed', new THREE.BufferAttribute(seed.subarray(0, n), 1));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv.subarray(0, n * 2), 2));
+    rows = h / step;
+    if (lastLayout) api.layout(...lastLayout);
+    // (the renderer only prepares visible things, so the dots are shown just for that call)
+    if (compile) {
+      points.visible = true; let job = null;
+      try { job = compile(); } catch { /* compiles on first draw instead */ }
+      points.visible = false;
+      try { await job; } catch { /* same */ }
+    }
+    if (dead) return;
+    ready = true; points.visible = true;
+    onReady && onReady();
+  }
+
+  let lastLayout = null;
+  const api = {
+    points,
+    start,
+    get ready() { return ready; },
+    // height: the bust's height in world units; screenPx: that height on screen, in device pixels
+    layout(height, x, y, z, screenPx) {
+      lastLayout = [height, x, y, z, screenPx];
+      points.scale.setScalar(height); points.position.set(x, y, z);
+      mat.uniforms.px.value = Math.max(1.5, screenPx / rows * 1.1);
+    },
+    // mouseLocal: the pointer in the bust's own units (x across, 0 at the feet, 1 at the top).
+    // breathe: let the dots drift gently (computers); on phones they hold still once gathered.
+    // Returns 0: nothing to draw; 1: only the slow drift (can be drawn at a lower frame rate);
+    // 2: must be drawn this frame (gathering, following the pointer).
+    update(dt, fade, mouseLocal, leanX, breathe) {
+      if (!ready) return 0;
+      const u = mat.uniforms;
+      points.visible = fade > .002;
+      u.fade.value = fade;
+      if (!points.visible) return 0;
+      const gathering = buildT < 1.6;
+      buildT = Math.min(1.6, buildT + dt); u.build.value = buildT / 1.6;
+      if (breathe || gathering) u.time.value += dt;
+      let follow = false;
+      const m = mouseLocal || FAR;
+      if (u.mouse.value.distanceToSquared(m) > 1e-6) { u.mouse.value.lerp(m, Math.min(1, dt * 8)); follow = true; }
+      const lean = (leanX || 0) * .22 - points.rotation.y;
+      if (Math.abs(lean) > 1e-4) { points.rotation.y += lean * Math.min(1, dt * 4); follow = true; }
+      return gathering || follow ? 2 : breathe ? 1 : 0;
+    },
+    dispose() { dead = true; geo.dispose(); mat.dispose(); },
+  };
+  return api;
+}

@@ -9,7 +9,7 @@ export const STUDIO = {
 };
 
 /* THE PHOTOGRAPHER — the "artist" section.
-   portrait: his head-and-shoulders photo, cut out on a transparent background
+   portrait: his photo from head to thigh, camera in hand, cut out on a transparent background
    (PNG), saved in client/public. The focus box is framed for /artist.png — a
    different photo may need .ar-focus moved in site.css. Anything left empty ('') is hidden. */
 export const ARTIST = {

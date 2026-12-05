@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import {$, clamp, mix, ease, out, span, kindOf, loadHi} from './util';
 import {P0} from './heroStart';
+import {makePortrait, PORTRAIT_ASPECT} from './portrait';
 
 export function startHero({hero:HERO, openLB, signal}) {
   // phones, slow or data-saver connections: lighter rendering
@@ -23,6 +24,12 @@ export function startHero({hero:HERO, openLB, signal}) {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   const scene = new THREE.Scene();
   const FOV = 35, camera = new THREE.PerspectiveCamera(FOV, 1, .1, 100);
+  // the photographer as glowing dots, on the bottom layer behind the headline (see portrait.js)
+  const bgScene = new THREE.Scene();
+  const portrait = makePortrait({onReady:() => { needRender = true; }});
+  bgScene.add(portrait.points);
+  const PZ = 12; // its depth: behind the headline (8.5) and the landed grid (8)
+  const pl = {h:1, x:0, y:0, vw:1, vh:1}; // its size and place, set on resize
 
   /* ---------- ribbon path ---------- */
   let path, PATH_L = 1;
@@ -219,6 +226,14 @@ void main(){
     camera.aspect = asp; camera.fov = asp < 16 / 9 ? Math.atan(hx / asp) * 360 / Math.PI : FOV; camera.updateProjectionMatrix();
     tanH = Math.tan(camera.fov * Math.PI / 360);
     cols = asp < .9 ? 2 : 3; rows = asp < .9 ? 3 : 2;
+    // he stands near the bottom edge, lifted a little so the camera clears the bottom bar,
+    // and no taller than leaves his head clear of the top bar
+    pl.vh = 2 * PZ * tanH; pl.vw = pl.vh * asp;
+    // on phones he is a little shorter so his head sits well below the top bar, and moved
+    // a touch left: his head is right of the photo's middle (the lens sticks out to the left)
+    pl.h = Math.min(pl.vh * (asp < .9 ? .74 : .8), pl.vw * .96 / PORTRAIT_ASPECT); pl.y = -pl.vh / 2 + pl.vh * .06;
+    pl.x = asp < .9 ? -.08 * pl.h * PORTRAIT_ASPECT : 0;
+    portrait.layout(pl.h, pl.x, pl.y, -PZ, pl.h / pl.vh * H * renderer.getPixelRatio());
     measureHeadline();
   }
   on(window, 'resize', resize); resize(); buildPath();
@@ -289,7 +304,7 @@ void main(){
   }
 
   const el = {l1:$('l1'), l2:$('l2'), cap:$('cap'), glow:$('glow'), rule:$('rule'), explore:$('explore')};
-  let hadCard = true;
+  let hadCard = true, hadDots = false;
   function render() {
     // the headline rises in from below while its two lines cross the screen in opposite directions
     const pp = p;
@@ -318,8 +333,8 @@ void main(){
         if (c.mesh.visible) poseGrid(c, q);
       } else { c.mesh.visible = false; c.rect = null; }
     }
-    const anyCard = cards.some(c => c.mesh.visible);
-    if (anyCard || hadCard) { // one last render clears the canvases
+    const anyCard = cards.some(c => c.mesh.visible), anyDots = portrait.points.visible;
+    if (anyCard || hadCard || anyDots || hadDots) { // one last render clears the canvases
       // 1) what is in front of the headline: the near part of the ribbon and the landed grid,
       //    copied onto #glf (above the text) straight after drawing
       const near = cards.some(c => c.mesh.visible && (c.rect || c.near));
@@ -331,10 +346,11 @@ void main(){
       // 2) what is behind it stays on #gl (under the text); the landed grid isn't drawn twice
       const shown = cards.map(c => c.mesh.visible);
       for (const c of cards) { c.mat.uniforms.clipSide.value = -1; if (c.rect) c.mesh.visible = false; }
-      renderer.render(scene, camera);
+      renderer.render(bgScene, camera);                  // the dotted portrait at the very back
+      renderer.autoClear = false; renderer.render(scene, camera); renderer.autoClear = true;
       cards.forEach((c, i) => { c.mesh.visible = shown[i]; });
     }
-    hadCard = anyCard;
+    hadCard = anyCard; hadDots = anyDots;
   }
 
   /* ---------- hover + click on grid cards ---------- */
@@ -359,6 +375,15 @@ void main(){
   });
   on(el.explore, 'click', e => { e.stopPropagation(); $('gallery').scrollIntoView({behavior:'smooth'}); });
 
+  /* ---------- the pointer, for the portrait ---------- */
+  const ptr = {on:false, x:.5, local:new THREE.Vector2(99, 99)};
+  on(stage, 'pointermove', e => {
+    ptr.on = true; ptr.x = e.clientX / W;
+    const wx = (ptr.x - .5) * pl.vw, wy = (.5 - e.clientY / H) * pl.vh;
+    ptr.local.set((wx - pl.x) / pl.h, (wy - pl.y) / pl.h);
+  });
+  on(stage, 'pointerleave', () => { ptr.local.set(99, 99); ptr.x = .5; });
+
   /* ---------- loop ---------- */
   let lastP = -1, lastQ = -1, raf = 0, lastT = 0, sharp = false;
   function loop(now = performance.now()) {
@@ -382,12 +407,23 @@ void main(){
         if (show && c.bg && c.media.kind !== 'image' && (tickN & 1) && (!c.v || c.v.readyState >= 2)) c.bg.draw(c.media.el, c.w, c.h);
       }
       tickN++;
+      // the portrait is on screen until the photo ribbon arrives, then fades away
+      // (phones: it holds still once gathered; computers: it drifts gently, drawn at 30 frames a second)
+      const dotsFade = onStage ? 1 - span(p, P0 + .02, .24) : 0;
+      const dots = portrait.update(dt, dotsFade, ptr.on ? ptr.local : null, ptr.on ? ptr.x - .5 : 0, !TOUCH);
+      if (dots === 2 || (dots === 1 && (tickN & 1))) moving = true;
       // skip the frame entirely when nothing has changed (saves battery on phones)
       if (onStage && (moving || needRender || p !== lastP)) { render(); lastP = p; needRender = false; }
     }
     raf = requestAnimationFrame(loop);
   }
   loop();
+
+  // the dotted portrait is built once the first screen is up and the browser has a quiet
+  // moment, so it never slows the page down while it loads
+  const startDots = () => { if (!dead) portrait.start(() => renderer.compileAsync(bgScene, camera)); };
+  if ('requestIdleCallback' in window) requestIdleCallback(startDots, {timeout:1500});
+  else timers.push(setTimeout(startDots, 500));
 
   return {
     // the lightbox pauses the scroll scene while it is open
@@ -398,7 +434,7 @@ void main(){
         if (c.v) { c.v.pause(); c.v.removeAttribute('src'); c.v.load(); }
         c.geo.dispose(); c.mat.dispose(); c.media && c.media.tex.dispose(); c.bg && c.bg.tex.dispose();
       }
-      renderer.dispose();
+      portrait.dispose(); renderer.dispose();
     },
   };
 }
