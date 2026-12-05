@@ -381,38 +381,11 @@ void main(){
   /* ---------- the pointer, for the portrait ---------- */
   const ptr = {on:false, x:.5, local:new THREE.Vector2(99, 99)};
   on(stage, 'pointermove', e => {
-    if (e.pointerType !== 'mouse') return; // phones follow the tilt of the phone instead (below)
     ptr.on = true; ptr.x = e.clientX / W;
     const wx = (ptr.x - .5) * pl.vw, wy = (.5 - e.clientY / H) * pl.vh;
     ptr.local.set((wx - pl.x) / pl.h, (wy - pl.y) / pl.h);
   });
   on(stage, 'pointerleave', () => { ptr.local.set(99, 99); ptr.x = .5; });
-
-  /* ---------- phones: the portrait turns as the phone is tilted (like a phone's moving wallpaper) ----------
-     Only the movement counts: the angle the phone is held at slowly becomes "straight". iPhones ask
-     the visitor once, on their first tap; Android phones need no permission. */
-  const tilt = {x:0, y:0};
-  if (TOUCH && window.DeviceOrientationEvent && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    let bx = null, by = null, lastE = 0;
-    const onTilt = e => {
-      if (e.gamma == null || e.beta == null) return;
-      const ang = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
-      let x = e.gamma, y = e.beta; // left-right, front-back (degrees)
-      if (ang === 90) { x = e.beta; y = -e.gamma; } else if (ang === -90 || ang === 270) { x = -e.beta; y = e.gamma; }
-      const now = performance.now(), k = bx === null ? 1 : Math.min(1, (now - lastE) / 3000); lastE = now;
-      if (bx === null) { bx = x; by = y; }
-      bx += (x - bx) * k; by += (y - by) * k;                 // re-centres over about three seconds
-      tilt.x = clamp((x - bx) / 16, -1, 1); tilt.y = clamp((y - by) / 16, -1, 1);
-    };
-    // listen at once (Android, and anywhere the motion is already allowed); adding the same
-    // listener again after the iPhone's "Allow" changes nothing
-    const listen = () => on(window, 'deviceorientation', onTilt);
-    listen();
-    const DOE = window.DeviceOrientationEvent;
-    if (typeof DOE.requestPermission === 'function') {
-      on(window, 'touchend', () => { DOE.requestPermission().then(s => { if (s === 'granted') listen(); }).catch(() => {}); }, {once:true});
-    }
-  }
 
   /* ---------- loop ---------- */
   let lastP = -1, lastQ = -1, raf = 0, lastT = 0, sharp = false;
@@ -438,10 +411,9 @@ void main(){
       }
       tickN++;
       // the portrait is on screen until the photo ribbon arrives, then fades away
-      // (phones: it holds still once gathered; computers: it drifts gently, drawn at 30 frames a second)
+      // (its dots drift gently all the time, drawn at 30 frames a second)
       const dotsFade = onStage ? 1 - span(p, P0 + .02, .24) : 0;
-      const dots = TOUCH ? portrait.update(dt, dotsFade, null, tilt.x, false, tilt.y)
-        : portrait.update(dt, dotsFade, ptr.on ? ptr.local : null, ptr.on ? ptr.x - .5 : 0, true);
+      const dots = portrait.update(dt, dotsFade, ptr.on ? ptr.local : null, ptr.on ? ptr.x - .5 : 0, true);
       if (dots === 2 || (dots === 1 && (tickN & 1))) moving = true;
       // skip the frame entirely when nothing has changed (saves battery on phones)
       if (onStage && (moving || needRender || p !== lastP)) { render(); lastP = p; needRender = false; }

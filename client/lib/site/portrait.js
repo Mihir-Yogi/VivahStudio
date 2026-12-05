@@ -5,7 +5,7 @@
    alpha). Every pixel inside the cut-out becomes one dot: brighter parts
    of the photo give bigger, brighter dots. The dots gather into the face
    when the page opens, breathe gently, lean towards the pointer and part
-   around it — or, on phones, turn as the phone is tilted. lib/site/hero.js places it, fades it out on scroll and draws
+   around it. lib/site/hero.js places it, fades it out on scroll and draws
    it on the bottom layer, under the headline and the photo ribbon.
    ===================================================================== */
 import * as THREE from 'three';
@@ -26,9 +26,12 @@ void main(){
   float b = smoothstep(seed * .25, seed * .25 + .6, build);
   vec3 from = vec3(sin(seed * 91.7) * .8, cos(seed * 47.3) * .7, sin(seed * 13.1) * 1.2);
   p += from * (1. - b);
-  // breathing
-  p.z += sin(time * .7 + seed * 6.283) * .006;
-  p.xy += vec2(sin(time * .5 + seed * 40.), cos(time * .45 + seed * 31.)) * .0012;
+  // alive: every dot drifts on its own small loop, at its own pace, and a slow breath
+  // rolls up through the body, so he reads as a living cloud of dots, not a still picture
+  float sp = .6 + seed * .8;
+  p.xy += vec2(sin(time * .9 * sp + seed * 40.), cos(time * .8 * sp + seed * 31.)) * .0035;
+  p.z += sin(time * .7 * sp + seed * 6.283) * .012;
+  p.z += sin(time * 1.1 - p.y * 6.) * .006;
   // the pointer parts the dots around it
   vec2 d = p.xy - mouse; float r = length(d);
   float push = smoothstep(.16, 0., r) * .05;
@@ -37,7 +40,8 @@ void main(){
   gl_Position = projectionMatrix * mv;
   gl_PointSize = px * (.5 + .75 * lum) * (.6 + .4 * b);
   // a faint cloud shows from the very first frame, then brightens as it gathers
-  vLum = lum; vY = uv.y; vA = .3 + .7 * b;
+  // each dot also glimmers softly
+  vLum = lum; vY = uv.y; vA = (.3 + .7 * b) * (.8 + .2 * sin(time * 2. * sp + seed * 90.));
 }`;
 const fs = `
 uniform float fade;
@@ -123,11 +127,10 @@ export function makePortrait({onReady}) {
       mat.uniforms.px.value = Math.max(1.5, screenPx / rows * 1.1);
     },
     // mouseLocal: the pointer in the bust's own units (x across, 0 at the feet, 1 at the top).
-    // breathe: let the dots drift gently (computers); on phones they hold still once gathered.
+    // breathe: let the dots drift gently (on computers and phones alike).
     // Returns 0: nothing to draw; 1: only the slow drift (can be drawn at a lower frame rate);
     // 2: must be drawn this frame (gathering, following the pointer).
-    // leanY: tips him forward/back a little (phones, from the tilt of the phone).
-    update(dt, fade, mouseLocal, leanX, breathe, leanY = 0) {
+    update(dt, fade, mouseLocal, leanX, breathe) {
       if (!ready) return 0;
       const u = mat.uniforms;
       points.visible = fade > .002;
@@ -142,8 +145,6 @@ export function makePortrait({onReady}) {
       if (u.mouse.value.distanceToSquared(m) > 1e-6) { u.mouse.value.lerp(m, Math.min(1, dt * 8)); follow = true; }
       const lean = (leanX || 0) * .22 - points.rotation.y;
       if (Math.abs(lean) > 1e-4) { points.rotation.y += lean * Math.min(1, dt * 4); follow = true; }
-      const tip = (leanY || 0) * .1 - points.rotation.x;
-      if (Math.abs(tip) > 1e-4) { points.rotation.x += tip * Math.min(1, dt * 4); follow = true; }
       return gathering || follow ? 2 : breathe ? 1 : 0;
     },
     dispose() { dead = true; geo.dispose(); mat.dispose(); },
