@@ -420,7 +420,11 @@ body{font-family:'Inter Tight',system-ui,sans-serif;color:var(--ink);background:
 .rv-gmini svg{width:11px;height:11px;display:block}
 .rv-who-x{background:none;border:0;color:inherit;opacity:.55;font:10px/1 'IBM Plex Mono',monospace;letter-spacing:.16em;cursor:pointer;padding:8px 6px}
 .rv-who-x:hover{opacity:1}
-.rv-vf{margin-left:8px;padding:2px 6px;border-radius:4px;background:rgba(143,214,165,.12);color:#8fd6a5;font-style:normal;letter-spacing:.12em;white-space:nowrap}
+/* Google-verified review: a quiet pill, only on reviews the server confirmed through Google */
+.rv-by{min-width:0}
+.rv-by b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-vf{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px 0 7px;border:1px solid var(--line);border-radius:99px;background:rgba(244,241,234,.03);font:500 9.5px 'IBM Plex Mono',monospace;letter-spacing:.1em;color:var(--mid);white-space:nowrap;cursor:default}
+.rv-vf svg{width:11px;height:11px;flex:none}
 
 /* reviews: verify step — glass Google button, step slider, trust row */
 .rv-steps{position:relative;display:flex;list-style:none;margin:0 0 22px;padding:0;border-bottom:1px solid var(--line)}
