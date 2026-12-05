@@ -1,6 +1,6 @@
 /* ---------- colours ----------
    Dark is the house style. The light theme (html[data-theme="light"], chosen with the sun/moon
-   button and remembered) is not an inversion: warm ivory paper, warm near-black ink, and deeper
+   button and remembered) keeps the first screen dark and is not an inversion: warm ivory paper, warm near-black ink, and deeper
    versions of the same gold, green and pink so text on it stays easy to read. Red stays the same. */
 :root{color-scheme:dark;
   --bg:#0a0a0b;--bg-rgb:10,10,11;--ink:#f4f1ea;--ink-rgb:244,241,234;--mid:#8d8b86;
@@ -14,6 +14,12 @@ html[data-theme="light"]{color-scheme:light;
   --panel:#fbf9f4;--panel-rgb:251,249,244;--card:#fbf9f4;--card-hi:#fffdf8;--tile:#e9e4d9;--ph1:#ebe6dc;--ph2:#e2dccf;--foot:#e9e3d7;--field:#fffdf9;
   --gold:#805c0d;--gold-rgb:150,112,24;--lav:#5b4aa8;--lav-rgb:120,100,200;--green:#2e7a4c;--green-rgb:46,122,76;
   --pink:#b3122f;--pink-rgb:179,18,47;--glass-rgb:22,20,15}
+/* the first screen (headline + dot portrait) opens dark on the light theme too: his glowing dot
+   portrait is made of light and only reads on a dark background. As he fades away on scroll,
+   lib/site/hero.js blends these colours into the light ones, so it flows into the light pages. */
+html[data-theme="light"] .stage{color-scheme:dark;color:var(--ink);
+  --bg:#0a0a0b;--bg-rgb:10,10,11;--ink:#f4f1ea;--ink-rgb:244,241,234;--mid:#8d8b86;
+  --line:rgba(244,241,234,.14);--line2:rgba(244,241,234,.28)}
 /* light theme: softer shadows on paper, and the photo's rim drawn faintly */
 html[data-theme="light"] .rv-gglass{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 10px 26px rgba(60,45,20,.12)}
 html[data-theme="light"] .rv-slide:hover .rv-gglass,html[data-theme="light"] .rv-slide:focus-within .rv-gglass{box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 14px 32px rgba(60,45,20,.16),0 0 0 4px rgba(var(--gold-rgb),.12)}

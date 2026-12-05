@@ -133,8 +133,6 @@ export function startHero({hero:HERO, openLB, signal}) {
      middle of the card, with a soft blurred copy of itself filling both sides. */
   const BLUR_BELOW = 1.05, BGW = 48, BGH = 30;
   const BLANK = new THREE.DataTexture(new Uint8Array([19, 19, 19, 255]), 1, 1); BLANK.needsUpdate = true;
-  // a card's colour before its photo arrives: dark grey, or warm paper on the light theme (shared by all cards)
-  const BASE = {value: new THREE.Vector3(.075, .075, .075)};
   function makeBg() {
     const cv = document.createElement('canvas'); cv.width = BGW; cv.height = BGH;
     const ctx = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
@@ -156,7 +154,7 @@ export function startHero({hero:HERO, openLB, signal}) {
   const CARD_W = 2.1, CARD_H = 1.32, GAP = .03, STEP = CARD_W + GAP, NX = 28, NY = 3;
   const vs = `varying vec2 vUv;varying float vZ;void main(){vUv=uv;vZ=position.z;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
   // clipSide: -1 keeps only what is behind the headline's depth, 1 only what is in front, 0 everything
-  const fs = `uniform sampler2D map,bg;uniform vec3 base;uniform vec2 cover,contain;uniform float aspect,ready,radius,fit,clipSide;varying vec2 vUv;varying float vZ;
+  const fs = `uniform sampler2D map,bg;uniform vec2 cover,contain;uniform float aspect,ready,radius,fit,clipSide;varying vec2 vUv;varying float vZ;
 void main(){
   if(clipSide*(vZ+${Z_TEXT.toFixed(2)})<0.)discard;
   vec2 q=(abs(vUv-.5)-.5)*vec2(aspect,1.)+radius;
@@ -173,7 +171,7 @@ void main(){
     float shade=.5+.08*smoothstep(.0,.25,min(abs(s.x),abs(1.-s.x)));
     m=mix(texture2D(bg,uv).rgb*shade,texture2D(map,clamp(s,0.,1.)).rgb,inside);
   } else m=texture2D(map,(uv-.5)*cover+.5).rgb;
-  vec3 c=mix(base,m,ready);
+  vec3 c=mix(vec3(.075),m,ready);
   float edge=smoothstep(-.012-px,-.012,d);
   gl_FragColor=vec4(mix(c,vec3(1.),edge*.1),a);
 }`;
@@ -181,7 +179,7 @@ void main(){
   const cards = HERO.map((item, i) => {
     const geo = new THREE.PlaneGeometry(1, 1, NX, NY);
     const mat = new THREE.ShaderMaterial({vertexShader:vs, fragmentShader:fs, transparent:true, side:THREE.DoubleSide,
-      uniforms:{map:{value:null}, bg:{value:BLANK}, base:BASE, cover:{value:new THREE.Vector2(1, 1)}, contain:{value:new THREE.Vector2(1, 1)},
+      uniforms:{map:{value:null}, bg:{value:BLANK}, cover:{value:new THREE.Vector2(1, 1)}, contain:{value:new THREE.Vector2(1, 1)},
         aspect:{value:CARD_W / CARD_H}, ready:{value:0}, radius:{value:.018}, fit:{value:0}, clipSide:{value:0}}});
     const c = {i, title:item.title, item, geo, mat, rect:null, bg:null, w:0, h:0, media:null};
     c.load = () => { c.media = makeMedia(item, (w, h, from, swapTo) => {
@@ -312,9 +310,31 @@ void main(){
 
   const el = {l1:$('l1'), l2:$('l2'), cap:$('cap'), rule:$('rule'), explore:$('explore')};
   let hadCard = true, hadDots = false;
+
+  /* light theme: the first screen opens dark (his glowing portrait needs it) and, as the portrait
+     fades away on scroll, blends into the light page's colours. The text flips from light to dark
+     in the middle of the blend, so it stays readable. Dark theme: nothing changes. */
+  const stageEl = $('stage'), VARS = ['--bg', '--bg-rgb', '--ink', '--ink-rgb', '--mid', '--line', '--line2'];
+  const DK = {bg:[10, 10, 11], ink:[244, 241, 234], mid:[141, 139, 134]}, LT = {bg:[243, 239, 231], ink:[22, 20, 15], mid:[98, 93, 85]};
+  const lerp3 = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  let isLight = document.documentElement.dataset.theme === 'light', lastK = -1;
+  on(window, 'vivah:theme', e => { isLight = e.detail === 'light'; lastK = -1; needRender = true; });
+  function blendStage(pp) {
+    const k = isLight ? ease(span(pp, P0 + .04, .24)) : 0;
+    if (Math.abs(k - lastK) < .002) return;
+    lastK = k;
+    const st = stageEl.style;
+    if (!isLight) { for (const v of VARS) st.removeProperty(v); return; }
+    const t = clamp((k - .4) / .2), bg = lerp3(DK.bg, LT.bg, k), ink = lerp3(DK.ink, LT.ink, t), mid = lerp3(DK.mid, LT.mid, t);
+    st.setProperty('--bg', `rgb(${bg})`); st.setProperty('--bg-rgb', `${bg}`);
+    st.setProperty('--ink', `rgb(${ink})`); st.setProperty('--ink-rgb', `${ink}`); st.setProperty('--mid', `rgb(${mid})`);
+    st.setProperty('--line', `rgba(${ink},.14)`); st.setProperty('--line2', `rgba(${ink},.28)`);
+  }
+
   function render() {
     // the headline rises in from below while its two lines cross the screen in opposite directions
     const pp = p;
+    blendStage(pp);
     const rise = 1 - out(span(pp, 0, .12)), r = span(pp, 0, .58);
     el.l1.style.transform = `translate3d(${mix(run1[0], run1[1], r)}px,${rise * 34}vh,0)`;
     el.l2.style.transform = `translate3d(${mix(run2[0], run2[1], r)}px,${rise * 34}vh,0)`;
@@ -426,12 +446,6 @@ void main(){
 
   // the dotted portrait is the first thing people see, so it is built straight away
   // (its light map is preloaded with the page and takes only a few milliseconds to read)
-  // light or dark (see lib/site/theme.js): the dots and the empty cards follow the page
-  const applyTheme = () => {
-    const light = document.documentElement.dataset.theme === 'light';
-    portrait.setLight(light); BASE.value.setScalar(light ? .86 : .075); needRender = true;
-  };
-  applyTheme(); on(window, 'vivah:theme', applyTheme);
   portrait.start(() => renderer.compileAsync(bgScene, camera));
 
   return {
