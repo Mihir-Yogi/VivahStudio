@@ -1,29 +1,24 @@
-import {INTRO_SCRIPT} from '@/lib/intro';
+import {HEADLINE_START} from '@/lib/site/heroStart';
 
-/* The sticky first screen: DSLR intro, headline, 3D card canvas, header and footer bar.
-   The intro's elements are changed by its own script before React hydrates,
-   hence suppressHydrationWarning on them. */
+/* The sticky first screen: headline, 3D card canvas, header and footer bar. */
 export default function Stage({hasGallery = true}) {
   return (
     <>
       <div id="track">
         <main className="stage" id="stage">
-          <div id="dslrGlow" suppressHydrationWarning />
-          <canvas id="dslr" aria-hidden="true" suppressHydrationWarning />
-          <div id="dslrLoad" suppressHydrationWarning>LOADING · 0%</div>
-          <div id="dslrTxt" suppressHydrationWarning>
-            <p className="k">VIVAH — BEHIND EVERY FRAME</p>
-            <p className="t">Precision you never see. Emotion you always feel.</p>
-          </div>
-          <div id="dslrCue" suppressHydrationWarning><span>SCROLL</span><i /></div>
+          {/* photo ribbon, far side: under the headline */}
+          <canvas id="gl" />
           <h1 aria-label="The Art of Capturing Every Emotion">
-            <div className="hl" id="l1" aria-hidden="true"><span>THE ART OF</span></div>
-            <div className="hl" id="l2" aria-hidden="true"><span>CAPTURING EVERY EMOTION</span></div>
+            <div className="hl" id="l1" aria-hidden="true" suppressHydrationWarning><span>THE ART OF</span></div>
+            <div className="hl" id="l2" aria-hidden="true" suppressHydrationWarning><span>CAPTURING EVERY EMOTION</span></div>
           </h1>
-          <div id="cap">Weddings, baby showers &amp; every celebration.</div>
+          <div id="cap" suppressHydrationWarning>Weddings, baby showers &amp; every celebration.</div>
+          {/* puts the headline in its opening place straight away, before the rest of the page's scripts */}
+          <script dangerouslySetInnerHTML={{__html: HEADLINE_START}} />
           <div id="glow" />
           <div id="rule" />
-          <canvas id="gl" />
+          {/* photo ribbon, near side and the landed grid: over the headline */}
+          <canvas id="glf" aria-hidden="true" />
           <header className="top">
             <a className="logo" href="#"><svg viewBox="0 0 22 18"><path d="M11 0l11 18h-6.200L11 9.600 6.200 18H0z" /></svg>VIVAH</a>
             <nav className="acts"><a href="#booking"><i />LET&apos;S TALK</a>{hasGallery ? <a href="#gallery">GALLERY<b /></a> : null}</nav>
@@ -37,8 +32,6 @@ export default function Stage({hasGallery = true}) {
           <div id="name" />
         </main>
       </div>
-      {/* starts the camera straight away, before the rest of the app has loaded */}
-      <script dangerouslySetInnerHTML={{__html: INTRO_SCRIPT}} />
     </>
   );
 }

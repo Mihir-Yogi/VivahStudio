@@ -10,7 +10,7 @@ const PROD = process.env.NODE_ENV === 'production';
 // Google's sign-in (for reviews) and Google Analytics (only after the visitor allows it). Anything else — an injected script, a stray iframe — is blocked.
 const CSP = [
   "default-src 'self'",
-  // Next.js and the intro animation use small inline scripts
+  // Next.js uses small inline scripts
   "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
@@ -74,7 +74,6 @@ export default {
     // camera frames never change for a given ?v=, so browsers may keep them
     return [
       {source: '/:path*', headers: SECURITY},
-      {source: '/dslr/:path*', headers: [{key: 'Cache-Control', value: 'public, max-age=31536000, immutable'}]},
       // the studio admin: never inside another site's frame (click-jacking), never cached or indexed
       {source: '/admin', headers: [
         {key: 'Cache-Control', value: 'no-store'},

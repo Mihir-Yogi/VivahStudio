@@ -6,15 +6,6 @@ import {useEffect} from 'react';
 import {siteFallback} from '@vivah/shared';
 import {api, onChange} from '@/lib/api';
 
-// the intro's inline script normally runs before this; wait for it just in case
-const introReady = () => new Promise(ok => {
-  const t0 = performance.now();
-  (function check() {
-    if (window.VIVAH_INTRO || performance.now() - t0 > 3000) ok(window.VIVAH_INTRO);
-    else setTimeout(check, 16);
-  })();
-});
-
 export default function SiteRuntime({site, booking}) {
   useEffect(() => {
     const ac = new AbortController(), signal = ac.signal, parts = [];
@@ -26,12 +17,11 @@ export default function SiteRuntime({site, booking}) {
       gsap.registerPlugin(ScrollTrigger);
       const data = site || await api('/site').catch(() => siteFallback());
       const cal = booking || await api('/calendar').catch(() => ({calendar:{booked:{}, leave:{}}, requests:[]}));
-      const INTRO = (await introReady()) || {ok:false, q:1, vh:0, lite:false, first:true};
       if (!alive) return;
 
       let hero = null;
       const lb = startLightbox({signal, onToggle:v => hero && hero.setFrozen(v)});
-      hero = startHero({hero:data.hero, intro:INTRO, openLB:lb.openLB, signal});
+      hero = startHero({hero:data.hero, openLB:lb.openLB, signal});
       parts.push(hero);
       parts.push(startGallery({items:data.gallery, openLB:lb.openLB, gsap, signal}));
       parts.push(startReviews({reviews:data.reviews || siteFallback().reviews, googleId:data.googleClientId, gsap, ScrollTrigger, signal}));

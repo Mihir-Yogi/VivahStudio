@@ -25,4 +25,4 @@ export function proxy(req) {
 }
 
 // pages only — not the API, Next's own files, uploads or images
-export const config = {matcher: ['/((?!api/|_next/|uploads/|dslr/|.*\\..*).*)']};
+export const config = {matcher: ['/((?!api/|_next/|uploads/|.*\\..*).*)']};

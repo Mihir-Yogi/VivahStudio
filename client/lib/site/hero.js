@@ -5,14 +5,18 @@
    ===================================================================== */
 import * as THREE from 'three';
 import {$, clamp, mix, ease, out, span, kindOf, loadHi} from './util';
+import {P0} from './heroStart';
 
-export function startHero({hero:HERO, intro:INTRO, openLB, signal}) {
-  const LITE = INTRO.lite; // phones, slow or data-saver connections: lighter rendering
+export function startHero({hero:HERO, openLB, signal}) {
+  // phones, slow or data-saver connections: lighter rendering
+  const conn = navigator.connection || {};
+  const LITE = Math.min(screen.width, screen.height) < 700 || !!conn.saveData || /2g|3g/.test(conn.effectiveType || '');
   const on = (t, ev, fn, o = {}) => t.addEventListener(ev, fn, {...o, signal});
   let dead = false;
 
   /* ---------- renderer ---------- */
-  const canvas = $('gl');
+  const canvas = $('gl'), front = $('glf'), fctx = front.getContext('2d');
+  let frontUsed = false;
   // high-density screens are sharp enough without antialiasing, which is costly on phones
   const renderer = new THREE.WebGLRenderer({canvas, antialias:devicePixelRatio < 2, alpha:true, powerPreference:'high-performance'});
   renderer.setClearColor(0, 0);
@@ -137,10 +141,15 @@ export function startHero({hero:HERO, intro:INTRO, openLB, signal}) {
   }
 
   /* ---------- cards ---------- */
+  // The headline sits between two layers: the ribbon's far side is drawn on #gl, under the text,
+  // and the part that swings towards the viewer on #glf, over it. Z_TEXT is the depth of that split.
+  const Z_TEXT = 8.5;
   const CARD_W = 2.1, CARD_H = 1.32, GAP = .03, STEP = CARD_W + GAP, NX = 28, NY = 3;
-  const vs = `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-  const fs = `uniform sampler2D map,bg;uniform vec2 cover,contain;uniform float aspect,ready,radius,fit;varying vec2 vUv;
+  const vs = `varying vec2 vUv;varying float vZ;void main(){vUv=uv;vZ=position.z;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+  // clipSide: -1 keeps only what is behind the headline's depth, 1 only what is in front, 0 everything
+  const fs = `uniform sampler2D map,bg;uniform vec2 cover,contain;uniform float aspect,ready,radius,fit,clipSide;varying vec2 vUv;varying float vZ;
 void main(){
+  if(clipSide*(vZ+${Z_TEXT.toFixed(2)})<0.)discard;
   vec2 q=(abs(vUv-.5)-.5)*vec2(aspect,1.)+radius;
   float d=length(max(q,0.))+min(max(q.x,q.y),0.)-radius;
   float px=fwidth(d),a=1.-smoothstep(-px,px,d);
@@ -164,7 +173,7 @@ void main(){
     const geo = new THREE.PlaneGeometry(1, 1, NX, NY);
     const mat = new THREE.ShaderMaterial({vertexShader:vs, fragmentShader:fs, transparent:true, side:THREE.DoubleSide,
       uniforms:{map:{value:null}, bg:{value:BLANK}, cover:{value:new THREE.Vector2(1, 1)}, contain:{value:new THREE.Vector2(1, 1)},
-        aspect:{value:CARD_W / CARD_H}, ready:{value:0}, radius:{value:.018}, fit:{value:0}}});
+        aspect:{value:CARD_W / CARD_H}, ready:{value:0}, radius:{value:.018}, fit:{value:0}, clipSide:{value:0}}});
     const c = {i, title:item.title, item, geo, mat, rect:null, bg:null, w:0, h:0, media:null};
     c.load = () => { c.media = makeMedia(item, (w, h, from, swapTo) => {
       if (swapTo) mat.uniforms.map.value = swapTo; // the film replaced its poster
@@ -184,18 +193,8 @@ void main(){
     return c;
   });
   let tickN = 0;
-  // the hero cards' photos and films load after the camera's first frames, so the
-  // intro gets the bandwidth first; they are needed only once the intro is done
-  let cardsLoading = false;
   const timers = [];
-  const loadCards = () => { if (cardsLoading || dead) return; cardsLoading = true; cards.forEach(c => c.load()); };
-  if (!INTRO.ok) loadCards();
-  else {
-    const later = () => timers.push(setTimeout(loadCards, LITE ? 2500 : 1200));
-    INTRO.first ? later() : (INTRO.onFirst = later);
-    timers.push(setTimeout(loadCards, 8000));                             // whatever happens
-    on(window, 'scroll', () => { if (INTRO.q > .3) loadCards(); }, {passive:true});
-  }
+  cards.forEach(c => c.load());
 
   /* ---------- layout ---------- */
   const GZ = 8;
@@ -213,6 +212,7 @@ void main(){
   function resize() {
     W = innerWidth; H = innerHeight; asp = W / H;
     renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1.5 : 2)); renderer.setSize(W, H, false);
+    front.width = canvas.width; front.height = canvas.height; frontUsed = true;
     // keep the horizontal view fixed below 16:9; on tall phone screens zoom in a
     // little so the ribbon isn't a thin strip across the middle
     const hx = .561 * (asp < .9 ? .8 : 1);
@@ -237,35 +237,35 @@ void main(){
   const landAt = i => mix(RIB_A, RIB_B, (PATH_L - CARD_W + i * STEP) / (PATH_L + cards.length * STEP));
   const SETTLE = cards.length ? Math.max(...cards.slice(0, 6).map(c => landAt(c.i) + FLY)) : .6;
   const P_END = Math.min(1, SETTLE + .03);
-  // the first INTRO.vh of scrolling belongs to the camera intro (see lib/intro.js);
-  // the headline, ribbon and grid only start once it is done
   let trackH = 0;
   const TOUCH = matchMedia('(pointer: coarse)').matches;
   // no photos or films chosen yet: only the headline plays, so the scroll is much shorter (no empty stretch)
   const SPAN = cards.length ? (TOUCH ? 520 : 900) : (TOUCH ? 230 : 380);
-  const setTrack = () => { $('track').style.height = `${INTRO.vh + Math.round(SPAN * P_END)}vh`; trackH = $('track').offsetHeight; };
-  let target = 0, p = 0, frozen = false;
+  // the page opens at P0 (see heroStart.js): the headline is already on its way in
+  const setTrack = () => { $('track').style.height = `${Math.round(SPAN * (P_END - P0))}vh`; trackH = $('track').offsetHeight; };
+  let target = P0, p = P0, frozen = false;
   const readScroll = () => {
-    const d = INTRO.vh * innerHeight / 100;
-    target = clamp((scrollY - d) / (trackH - innerHeight - d)) * P_END;
+    target = mix(P0, P_END, clamp(scrollY / (trackH - innerHeight)));
   };
   setTrack();
   on(window, 'scroll', readScroll, {passive:true}); readScroll();
   on(window, 'resize', () => { trackH = $('track').offsetHeight; readScroll(); needRender = true; });
-  INTRO.onFail = () => { if (dead) return; setTrack(); readScroll(); needRender = true; }; // no camera: page starts at the headline
 
   /* ---------- pose ---------- */
   const op = new THREE.Vector3(), ot = new THREE.Vector3(), up = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), vp = new THREE.Vector3();
   function poseRibbon(c, head) {
     const pos = c.geo.attributes.position, centre = head - c.i * STEP;
+    let zMax = -Infinity;
     for (let iy = 0; iy <= NY; iy++) for (let ix = 0; ix <= NX; ix++) {
       const k = iy * (NX + 1) + ix, lu = ix / NX - .5, lv = .5 - iy / NY;
       at(centre + lu * CARD_W, op, ot);
       up.copy(Y).addScaledVector(ot, -Y.dot(ot)).normalize();
       vp.copy(op).addScaledVector(up, lv * CARD_H);
       pos.setXYZ(k, vp.x, vp.y, vp.z);
+      if (vp.z > zMax) zMax = vp.z;
     }
     pos.needsUpdate = true;
+    c.near = zMax > -Z_TEXT;
   }
   function poseGrid(c, q) {
     const g = grid(c.i), pos = c.geo.attributes.position;
@@ -291,15 +291,13 @@ void main(){
   const el = {l1:$('l1'), l2:$('l2'), cap:$('cap'), glow:$('glow'), rule:$('rule'), explore:$('explore')};
   let hadCard = true;
   function render() {
-    // frames play over the first 86% of the intro, the camera then fades out
-    // completely, and only after that does the headline come in
-    const pp = p, dIn = span(INTRO.q, .94, 1);
+    // the headline rises in from below while its two lines cross the screen in opposite directions
+    const pp = p;
     const rise = 1 - out(span(pp, 0, .12)), r = span(pp, 0, .58);
-    for (const k of ['l1', 'l2', 'cap']) el[k].style.visibility = dIn > 0 ? '' : 'hidden';
-    el.l1.style.opacity = el.l2.style.opacity = dIn;
     el.l1.style.transform = `translate3d(${mix(run1[0], run1[1], r)}px,${rise * 34}vh,0)`;
     el.l2.style.transform = `translate3d(${mix(run2[0], run2[1], r)}px,${rise * 34}vh,0)`;
-    el.cap.style.opacity = dIn * (1 - span(pp, .52, .57));
+    el.l1.style.opacity = el.l2.style.opacity = 1;
+    el.cap.style.opacity = 1 - span(pp, .52, .57);
     el.cap.style.transform = `translate(-50%,calc(-50% + ${rise * 34}vh))`;
     const intro = 1 - span(pp, 0, .05);
     el.glow.style.opacity = intro;
@@ -321,7 +319,21 @@ void main(){
       } else { c.mesh.visible = false; c.rect = null; }
     }
     const anyCard = cards.some(c => c.mesh.visible);
-    if (anyCard || hadCard) renderer.render(scene, camera); // one last render clears the canvas
+    if (anyCard || hadCard) { // one last render clears the canvases
+      // 1) what is in front of the headline: the near part of the ribbon and the landed grid,
+      //    copied onto #glf (above the text) straight after drawing
+      const near = cards.some(c => c.mesh.visible && (c.rect || c.near));
+      if (near) {
+        for (const c of cards) c.mat.uniforms.clipSide.value = c.rect ? 0 : 1;
+        renderer.render(scene, camera);
+        fctx.clearRect(0, 0, front.width, front.height); fctx.drawImage(canvas, 0, 0); frontUsed = true;
+      } else if (frontUsed) { fctx.clearRect(0, 0, front.width, front.height); frontUsed = false; }
+      // 2) what is behind it stays on #gl (under the text); the landed grid isn't drawn twice
+      const shown = cards.map(c => c.mesh.visible);
+      for (const c of cards) { c.mat.uniforms.clipSide.value = -1; if (c.rect) c.mesh.visible = false; }
+      renderer.render(scene, camera);
+      cards.forEach((c, i) => { c.mesh.visible = shown[i]; });
+    }
     hadCard = anyCard;
   }
 
@@ -371,7 +383,7 @@ void main(){
       }
       tickN++;
       // skip the frame entirely when nothing has changed (saves battery on phones)
-      if (onStage && (moving || needRender || p !== lastP || INTRO.q !== lastQ)) { render(); lastP = p; lastQ = INTRO.q; needRender = false; }
+      if (onStage && (moving || needRender || p !== lastP)) { render(); lastP = p; needRender = false; }
     }
     raf = requestAnimationFrame(loop);
   }
@@ -382,7 +394,6 @@ void main(){
     setFrozen(v) { frozen = v; },
     destroy() {
       dead = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout);
-      INTRO.onFirst = INTRO.onFail = null;
       for (const c of cards) {
         if (c.v) { c.v.pause(); c.v.removeAttribute('src'); c.v.load(); }
         c.geo.dispose(); c.mat.dispose(); c.media && c.media.tex.dispose(); c.bg && c.bg.tex.dispose();
