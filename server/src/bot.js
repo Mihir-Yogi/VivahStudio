@@ -1,12 +1,11 @@
 /* =====================================================================
-   MAHENDRA'S ASSISTANT — Telegram bot + WhatsApp reminders (CallMeBot)
-   • Telegram: he taps "Menu" (or types "tomorrow", "14 feb", "next
-     booking"…) and gets the answer from the live calendar (bot-brain.js).
-     Only the Telegram IDs in TELEGRAM_ADMIN_IDS get answers.
+   MAHENDRA'S ASSISTANT — Telegram bot
+   • He taps "Menu" (or types "tomorrow", "14 feb", "next booking"…) and
+     gets the answer from the live calendar (bot-brain.js). Only the
+     Telegram IDs in TELEGRAM_ADMIN_IDS get answers.
    • The evening before every booked day (8 PM, India time) a reminder
-     with the family, event, timings and phone number goes to Telegram
-     and, through CallMeBot, to his own WhatsApp.
-   Both are free and need no business documents. See BOT-SETUP.md.
+     with the family, event, timings and phone number arrives on Telegram.
+   Free and needs no business documents. See BOT-SETUP.md.
    ===================================================================== */
 import crypto from 'node:crypto';
 import {answer, reminderFor, todayIn, addDays, choose, menu, isGreeting, NOT_UNDERSTOOD, BUTTON, followUps} from './bot-brain.js';
@@ -20,11 +19,9 @@ export function botConfig() {
     admins:env('TELEGRAM_ADMIN_IDS').split(/[,\s]+/).filter(id => /^-?\d{3,20}$/.test(id)),
     // Telegram sends this with every update, so nobody else can post to the webhook
     hookSecret:token ? crypto.createHmac('sha256', token).update('vivah-telegram-webhook').digest('hex').slice(0, 48) : '',
-    waPhone:env('CALLMEBOT_PHONE').replace(/[^\d+]/g, ''), waKey:env('CALLMEBOT_APIKEY'),
     tz:env('STUDIO_TIMEZONE') || 'Asia/Kolkata', reminderHour:Math.min(23, Math.max(0, Number(env('REMINDER_HOUR') || 20))),
     cronSecret:env('CRON_SECRET'),
     get telegram() { return !!this.token; },
-    get whatsapp() { return !!(this.waPhone && this.waKey); },
   };
 }
 
@@ -51,14 +48,6 @@ function sendMenu(cfg, chat, list, intro) {
   const buttons = [];
   for (let i = 0; i < rows.length; i += 2) buttons.push(rows.slice(i, i + 2).map(r => ({text:r.title, callback_data:r.id.slice(0, 60)})));
   return sendTg(cfg, chat, text, {inline_keyboard:buttons});
-}
-
-/* ---------- WhatsApp to his own number, through CallMeBot ---------- */
-async function sendWhatsApp(cfg, text) {
-  const u = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(cfg.waPhone)}&text=${encodeURIComponent(text.slice(0, 1500))}&apikey=${encodeURIComponent(cfg.waKey)}`;
-  const r = await fetch(u, {signal:AbortSignal.timeout(20000)});
-  const body = await r.text().catch(() => '');
-  if (!r.ok || /error|invalid|not (been )?activated/i.test(body.slice(0, 500))) throw new Error(`CallMeBot ${r.status}`);
 }
 
 export function botRoutes(api, {store, getCalendar}) {
@@ -126,25 +115,20 @@ export function botRoutes(api, {store, getCalendar}) {
   });
 
   /* ---------- the evening-before reminder ---------- */
-  // once per booked day on each channel, so a second run never sends a duplicate
+  // once per booked day, so a second run never sends a duplicate
   async function sendReminders({force = false} = {}) {
-    if (!cfg.telegram && !cfg.whatsapp) return {sent:0, reason:'no Telegram or WhatsApp reminder set up'};
+    if (!cfg.telegram) return {sent:0, reason:'TELEGRAM_BOT_TOKEN is not set'};
+    if (!cfg.admins.length) return {sent:0, reason:'TELEGRAM_ADMIN_IDS is not set'};
     const tomorrow = addDays(todayIn(cfg.tz), 1);
     const r = reminderFor(tomorrow, await live());
     if (!r) return {sent:0, reason:'nothing booked', date:tomorrow};
+    if (!force && await store.getMeta('remind:tg:' + tomorrow)) return {sent:0, reason:'already sent', date:tomorrow};
     let sent = 0;
-    if (cfg.telegram && cfg.admins.length && (force || !await store.getMeta('remind:tg:' + tomorrow))) {
-      let ok = 0;
-      for (const chat of cfg.admins) {
-        try { await sendTg(cfg, chat, r.text, keyboard(['menu', 'next', 'requests'])); ok++; } catch (e) { console.error('telegram reminder', e.message); }
-      }
-      if (ok) { await store.setMeta('remind:tg:' + tomorrow, Date.now()); sent += ok; }
+    for (const chat of cfg.admins) {
+      try { await sendTg(cfg, chat, r.text, keyboard(['menu', 'next', 'requests'])); sent++; } catch (e) { console.error('telegram reminder', e.message); }
     }
-    if (cfg.whatsapp && (force || !await store.getMeta('remind:wa:' + tomorrow))) {
-      try { await sendWhatsApp(cfg, r.text); await store.setMeta('remind:wa:' + tomorrow, Date.now()); sent++; }
-      catch (e) { console.error('whatsapp reminder', e.message); }
-    }
-    return sent ? {sent, date:tomorrow} : {sent:0, reason:'already sent or not delivered', date:tomorrow};
+    if (sent) await store.setMeta('remind:tg:' + tomorrow, Date.now());
+    return sent ? {sent, date:tomorrow} : {sent:0, reason:'not delivered', date:tomorrow};
   }
 
   // Vercel Cron calls this every evening (see vercel.json); it carries the CRON_SECRET
@@ -159,7 +143,7 @@ export function botRoutes(api, {store, getCalendar}) {
 
 // on a computer that stays on (not Vercel), check every few minutes whether it's reminder time
 export function startReminderClock(sendReminders, cfg) {
-  if (!cfg.telegram && !cfg.whatsapp) return;
+  if (!cfg.telegram || !cfg.admins.length) return;
   const tick = () => {
     const h = +new Intl.DateTimeFormat('en-GB', {timeZone:cfg.tz, hour:'2-digit', hour12:false}).format(new Date());
     if (h >= cfg.reminderHour) sendReminders().catch(e => console.error('reminders', e.message));
