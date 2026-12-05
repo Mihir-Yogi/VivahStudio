@@ -8,7 +8,8 @@
    Free and needs no business documents. See BOT-SETUP.md.
    ===================================================================== */
 import crypto from 'node:crypto';
-import {answer, reminderFor, todayIn, addDays, choose, menu, isGreeting, NOT_UNDERSTOOD, BUTTON, followUps} from './bot-brain.js';
+import {slotsOf, slotText, clashes, mins, t12} from '@vivah/shared';
+import {answer, reminderFor, todayIn, addDays, choose, menu, isGreeting, NOT_UNDERSTOOD, BUTTON, followUps, nice} from './bot-brain.js';
 
 const env = k => (process.env[k] || '').trim();
 
@@ -21,6 +22,8 @@ export function botConfig() {
     hookSecret:token ? crypto.createHmac('sha256', token).update('vivah-telegram-webhook').digest('hex').slice(0, 48) : '',
     tz:env('STUDIO_TIMEZONE') || 'Asia/Kolkata', reminderHour:Math.min(23, Math.max(0, Number(env('REMINDER_HOUR') || 20))),
     cronSecret:env('CRON_SECRET'),
+    // the admin's private address (same setting the website uses), for the "See on calendar" button
+    adminPath:(p => /^[A-Za-z0-9_-]{6,80}$/.test(p) && p.toLowerCase() !== 'admin' ? '/' + p : '/admin')(env('ADMIN_PATH').replace(/^\/+|\/+$/g, '')),
     get telegram() { return !!this.token; },
   };
 }
@@ -50,9 +53,99 @@ function sendMenu(cfg, chat, list, intro) {
   return sendTg(cfg, chat, text, {inline_keyboard:buttons});
 }
 
-export function botRoutes(api, {store, getCalendar}) {
+// half-day choices offered in Telegram (other hours can be set in the admin)
+const HALVES = {m:['09:00', '13:00', '🌅 Morning'], a:['13:00', '18:00', '☀️ Afternoon'], e:['18:00', '23:00', '🌙 Evening']};
+const plain = s => String(s ?? '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim(); // client text never turns into bold/italic
+
+export function botRoutes(api, {store, getCalendar, onChange = () => {}}) {
   const cfg = botConfig();
   const live = async () => ({calendar:await getCalendar(), requests:await store.listRequests(), today:todayIn(cfg.tz)});
+
+  /* ---------- new date requests: instant alert with Approve / Decline / See on calendar ---------- */
+  const site = async () => { const s = await store.getMeta('telegram:site'); return typeof s === 'string' && /^[a-z0-9.-]+(:\d+)?$/i.test(s) ? s : ''; };
+  async function calendarButton(date) {
+    const host = await site();
+    return host ? {text:'📅 See on calendar', url:`https://${host}${cfg.adminPath}?date=${date}#bookings`} : {text:'📅 See this day', callback_data:'rq:day:' + date};
+  }
+  // what else is on that date: bookings, leave, and other families waiting for the same day
+  function clashLines(r, {calendar, requests}) {
+    const out = [], slots = slotsOf(calendar.booked[r.date]);
+    if (calendar.leave[r.date]) out.push('⚠️ You marked this day as *leave*.');
+    if (slots.some(x => x.full)) out.push(`⚠️ This date is *already booked*: ${plain(slots.map(x => x.label).join(', '))}`);
+    else if (slots.length) out.push(`⚠️ Part of this day is booked: ${slots.map(x => `${slotText(x)} (${plain(x.label)})`).join(', ')}`);
+    const others = requests.filter(x => x.kind !== 'message' && x.id !== r.id && x.date === r.date && x.status === 'pending');
+    if (others.length) out.push(`⚠️ *${others.length} other request${others.length > 1 ? 's' : ''}* for this date ${others.length > 1 ? 'are' : 'is'} also waiting:`,
+      ...others.map(x => `   • ${plain(x.name)} — ${plain(x.event)} · ${plain(x.phone)}`));
+    return out;
+  }
+  function requestText(r, ctx, status) {
+    const lines = [status ? '📩 *Date request*' : '📩 *New date request*', '', `📅 *${nice(r.date)}*`, `🎉 ${plain(r.event)}`, `👤 ${plain(r.name)}`, `📞 ${plain(r.phone)}`];
+    if (r.note) lines.push(`💬 “${plain(r.note)}”`);
+    if (status) lines.push('', status);
+    else { const c = clashLines(r, ctx); if (c.length) lines.push('', ...c); lines.push('', 'Call them, then tap below.'); }
+    return lines.join('\n');
+  }
+  const mainButtons = async r => ({inline_keyboard:[
+    [{text:'✅ Approve full day', callback_data:'rq:full:' + r.id}, {text:'🕘 Half day…', callback_data:'rq:half:' + r.id}],
+    [{text:'❌ Decline', callback_data:'rq:no:' + r.id}, await calendarButton(r.date)]]});
+
+  async function notifyRequest(r) {
+    if (!cfg.telegram || !cfg.admins.length) return;
+    const ctx = await live(), text = requestText(r, ctx), markup = await mainButtons(r);
+    await Promise.all(cfg.admins.map(chat => sendTg(cfg, chat, text, markup).catch(e => console.error('telegram alert', e.message))));
+  }
+
+  // the same steps as Approve in the admin: put it on the calendar, then mark the request approved
+  async function approve(r, cover, from, to, force) {
+    const cal = await getCalendar(), slots = slotsOf(cal.booked[r.date]);
+    const clash = !!cal.leave[r.date] || (cover === 'half' ? clashes(cal.booked[r.date], from, to) : slots.length > 0);
+    if (clash && !force) return false;
+    const label = `${r.event} — ${r.name}`.slice(0, 80);
+    delete cal.leave[r.date];
+    cal.booked[r.date] = cover === 'half' ? [...(clash ? [] : slots.filter(x => !x.full)), {label, from, to}].sort((a, b) => mins(a.from) - mins(b.from)) : [{label, full:true}];
+    await store.setMeta('calendar', {v:2, booked:cal.booked, leave:cal.leave});
+    await store.updateRequest(r.id, {status:'approved', cover, ...(cover === 'half' ? {from, to} : {})});
+    onChange();
+    return true;
+  }
+
+  const edit = (tap, text, markup) => tg(cfg, 'editMessageText', {chat_id:tap.message.chat.id, message_id:tap.message.message_id,
+    text:toHtml(text).slice(0, 4000), parse_mode:'HTML', disable_web_page_preview:true, reply_markup:markup || {inline_keyboard:[]}}).catch(e => {
+    if (!/not modified/i.test(e.message)) throw e;
+  });
+  async function onRequestTap(tap, data) {
+    const chat = tap.message.chat.id;
+    const [, act, a, b] = data.split(':'); // rq:<act>:<id>  or  rq:hs:<slot>:<id>
+    if (act === 'day') return sendTg(cfg, chat, answer(a, await live()), keyboard(['menu', 'requests', 'next']));
+    const id = act === 'hs' || act === 'hsok' ? b : a;
+    const ctx = await live(), r = ctx.requests.find(x => x.id === id && x.kind !== 'message');
+    if (!r) return edit(tap, '🗑️ This request was deleted.');
+    const cal = {inline_keyboard:[[await calendarButton(r.date)]]};
+    if (r.status !== 'pending') {
+      const was = r.status === 'approved' ? `✅ *Already approved* — ${r.cover === 'half' ? `${t12(r.from)} – ${t12(r.to)}` : 'full day'}` : '❌ *Already declined*';
+      return edit(tap, requestText(r, ctx, was), cal);
+    }
+    const back = {text:'↩️ Back', callback_data:'rq:back:' + r.id};
+    if (act === 'back') return edit(tap, requestText(r, ctx), await mainButtons(r));
+    if (act === 'half') return edit(tap, requestText(r, ctx) + '\n\n🕘 *Which part of the day?*', {inline_keyboard:[
+      Object.entries(HALVES).map(([k, [f, t, name]]) => ({text:`${name} ${t12(f)}–${t12(t)}`, callback_data:`rq:hs:${k}:${r.id}`})).slice(0, 2),
+      [{text:`${HALVES.e[2]} ${t12(HALVES.e[0])}–${t12(HALVES.e[1])}`, callback_data:'rq:hs:e:' + r.id}, back]]});
+    if (act === 'no') return edit(tap, requestText(r, ctx) + `\n\n❓ *Decline ${plain(r.name)}'s request?* The date stays free on the website.`, {inline_keyboard:[
+      [{text:'❌ Yes, decline', callback_data:'rq:nook:' + r.id}, back]]});
+    if (act === 'nook') {
+      await store.updateRequest(r.id, {status:'declined'}); onChange();
+      return edit(tap, requestText(r, ctx, '❌ *Declined* — the date stays free on the website.'), cal);
+    }
+    const half = act === 'hs' || act === 'hsok', slot = half && HALVES[a];
+    if (half && !slot) return;
+    if (act === 'full' || act === 'fullok' || half) {
+      const [from, to] = half ? slot : [];
+      const done = await approve(r, half ? 'half' : 'full', from, to, act === 'fullok' || act === 'hsok');
+      if (!done) return edit(tap, requestText(r, ctx) + '\n\n⚠️ *Those hours are already booked or marked as leave.* Approve anyway and replace what is on the calendar for this date?',
+        {inline_keyboard:[[{text:'✅ Yes, replace', callback_data:half ? `rq:hsok:${a}:${r.id}` : 'rq:fullok:' + r.id}, back]]});
+      return edit(tap, requestText(r, ctx, `✅ *Approved* — ${half ? `${t12(from)} – ${t12(to)}` : 'full day'} booked. The date now shows as booked on the website.`), cal);
+    }
+  }
 
   /* ---------- messages and button taps from Telegram ---------- */
   async function onText(chat, raw) {
@@ -86,7 +179,8 @@ export function botRoutes(api, {store, getCalendar}) {
         const chat = (msg && msg.chat && msg.chat.id) || (tap && tap.message && tap.message.chat && tap.message.chat.id);
         if (tap) await tg(cfg, 'answerCallbackQuery', {callback_query_id:tap.id}).catch(() => {});
         if (chat && cfg.admins.includes(from)) {
-          if (tap) await onTap(chat, tap.data || 'menu');
+          if (tap && String(tap.data || '').startsWith('rq:') && tap.message) await onRequestTap(tap, String(tap.data).slice(0, 64));
+          else if (tap) await onTap(chat, tap.data || 'menu');
           else if (msg) await onText(chat, msg.text);
         } else if (chat && msg && !cfg.admins.length) {
           // setup: until his ID is saved, the bot tells him what it is (nothing private is shown)
@@ -110,6 +204,7 @@ export function botRoutes(api, {store, getCalendar}) {
         {command:'menu', description:'Show the menu'}, {command:'today', description:'Today'}, {command:'tomorrow', description:'Tomorrow'},
         {command:'next', description:'Next booking'}, {command:'free', description:'Free dates (next 30 days)'}, {command:'requests', description:'Requests waiting'},
       ]}).catch(() => {});
+      await store.setMeta('telegram:site', host.toLowerCase()); // for the "See on calendar" button in alerts
       res.json({ok:true, connected:url, admins:cfg.admins.length});
     } catch (e) { console.error('telegram connect', e.message); res.status(502).json({error:'Telegram did not accept the connection — check TELEGRAM_BOT_TOKEN'}); }
   });
@@ -138,7 +233,7 @@ export function botRoutes(api, {store, getCalendar}) {
     try { res.json(await sendReminders()); } catch (e) { console.error('reminders', e); res.status(500).json({error:'Reminder failed'}); }
   });
 
-  return {sendReminders, cfg};
+  return {sendReminders, notifyRequest, cfg};
 }
 
 // on a computer that stays on (not Vercel), check every few minutes whether it's reminder time

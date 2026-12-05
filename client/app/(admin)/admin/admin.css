@@ -263,6 +263,9 @@ main{max-width:1280px;margin:0 auto;padding:46px 32px 120px}
 .bk-key .part:before{background:linear-gradient(135deg,var(--red) 0 50%,transparent 50%);border-color:rgba(200,16,46,.7)}
 .bk-key .leave:before{background:repeating-linear-gradient(135deg,rgba(244,241,234,.25) 0 1px,transparent 1px 4px)}
 .rq-card .mini.cal{flex:0 0 auto;padding:0 10px}
+/* request buttons wrap onto a second line instead of spilling out of the card (narrow cards, Windows fonts) */
+.rq-card .row{flex-wrap:wrap}
+.rq-card .row .mini{flex:1 0 auto;padding:0 12px;white-space:nowrap}
 #rqTabs,#rvTabs{margin-bottom:16px}
 .reqs{margin-top:0}
 .rv-new{grid-template-columns:1.2fr 1fr 120px}

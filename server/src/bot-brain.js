@@ -94,14 +94,15 @@ function dayInfo(k, cal, requests) {
   return {k, slots, leave, approved, pending, busy:!!(slots.length || leave), full:!!leave || slots.some(s => s.full)};
 }
 // the phone number of the family behind a booking, when it came from a website request
-const phoneFor = (slot, approved) => {
-  const r = approved.find(x => slot.label && slot.label.includes(x.name)) || (approved.length === 1 ? approved[0] : null);
+const phoneFor = (slot, approved, slotCount) => {
+  // by name; only guess when the day has a single booking and a single approved request
+  const r = approved.find(x => slot.label && slot.label.includes(x.name)) || (approved.length === 1 && slotCount === 1 ? approved[0] : null);
   return r && r.phone ? ` · 📞 ${r.phone}` : '';
 };
 function dayLines(d, {withFree = true} = {}) {
   const out = [];
   if (d.leave) out.push(`🌴 On leave${d.leave && !/^(studio )?leave$/i.test(d.leave) ? ` — ${d.leave}` : ''}`);
-  for (const s of d.slots) out.push(`📸 ${s.full ? 'FULL DAY' : slotText(s)} — ${s.label || 'Booked'}${phoneFor(s, d.approved)}`);
+  for (const s of d.slots) out.push(`📸 ${s.full ? 'FULL DAY' : slotText(s)} — ${s.label || 'Booked'}${phoneFor(s, d.approved, d.slots.length)}`);
   for (const r of d.pending) out.push(`⏳ Request waiting — ${r.name}, ${r.event} · 📞 ${r.phone}`);
   if (!out.length && withFree) out.push('✅ Free — no bookings.');
   else if (!d.full && d.slots.length && withFree) out.push('✅ The rest of the day is free.');

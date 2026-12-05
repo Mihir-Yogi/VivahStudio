@@ -139,8 +139,8 @@ export function startBooking({calendar, requests, gsap:G, ScrollTrigger, signal}
     const p = $('calPanel');
     p.innerHTML = `<div class="cp-ok"><svg viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25"/><path d="M16 28l7.5 7.5L39 20"/></svg>
       <span class="tag req">REQUEST SENT</span>
-      <h3 class="cp-date">Thank you,<br>${esc(r.name.split(' ')[0])}.</h3>
-      <p class="cp-txt">I’ve pencilled in <b>${fmt(sel, {weekday:'long', day:'numeric', month:'long', year:'numeric'})}</b> for your ${esc(r.event.toLowerCase())}. I’ll call <b>${esc(r.phone)}</b> within 24 hours to talk through the timings and confirm.</p>
+      <h3 class="cp-date">Thank you,<br>${esc(String(r.name || v.name).split(' ')[0])}.</h3>
+      <p class="cp-txt">I’ve pencilled in <b>${fmt(sel, {weekday:'long', day:'numeric', month:'long', year:'numeric'})}</b> for your ${esc(String(r.event || v.event).toLowerCase())}. I’ll call <b>${esc(r.phone || v.phone)}</b> within 24 hours to talk through the timings and confirm.</p>
       <button class="pill" type="button" id="cpAgain">PICK ANOTHER DATE</button></div>`;
     $('cpAgain').onclick = () => { sel = null; drawMonth(); drawPanel(true); };
     drawMonth();

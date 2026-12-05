@@ -335,6 +335,13 @@ It will be removed from the website and the homepage showcase, and can’t be br
 
   async function loadBookings() {
     try { ({calendar:calData, requests:reqs} = await api('/admin/bookings', {admin:true})); } catch (e) { return; }
+    // opened from the Telegram alert's "See on calendar" button: ?date=2026-12-06#bookings
+    const want = new URLSearchParams(location.search).get('date');
+    if (want && /^\d{4}-\d{2}-\d{2}$/.test(want)) {
+      const d = parseISO(want); bkSel = want; bkView = new Date(d.getFullYear(), d.getMonth(), 1);
+      history.replaceState(null, '', location.pathname + location.hash);
+      drawBk(); goSub('bookings', 'calendar'); return;
+    }
     drawBk();
   }
   async function saveCal(msg) {
@@ -449,7 +456,10 @@ It will be removed from the website and the homepage showcase, and can’t be br
     const hourOpts = sel => HOURS.map(h => `<option value="${h}"${h === sel ? ' selected' : ''}>${t12(h)}</option>`).join('');
     $('reqs').replaceChildren(...list.map(r => {
       if (isMsg(r)) return msgCard(r);
-      const c = document.createElement('article'), past = isPast(r.date), note = r.status === 'pending' ? dayNote(r.date) : '';
+      const c = document.createElement('article'), past = isPast(r.date);
+      // other families waiting for the same date
+      const others = r.status === 'pending' ? reqs.filter(x => x !== r && x.kind !== 'message' && x.date === r.date && x.status === 'pending').length : 0;
+      const note = r.status === 'pending' ? [dayNote(r.date), others ? `${others} MORE REQUEST${others > 1 ? 'S' : ''} WAITING FOR THIS DATE` : ''].filter(Boolean).join(' · ') : '';
       c.className = 'rq-card ' + r.status;
       c.innerHTML = `<span class="st">${r.status.toUpperCase()}${past && r.status === 'pending' ? ' · DATE HAS PASSED' : ''}</span>
         <span class="dt">${longDate(parseISO(r.date)).toUpperCase()}</span>

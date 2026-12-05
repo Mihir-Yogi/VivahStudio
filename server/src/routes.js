@@ -244,7 +244,9 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
     const r = {id:now.toString(36) + crypto.randomBytes(3).toString('hex'), date, status:'pending', created:now, name, phone, event, note};
     await store.insertRequest(r);
     changed(req, 'bookings');
-    res.status(201).json({request:{id:r.id, date:r.date, status:r.status, name:r.name}});
+    // his Telegram alert goes out before the reply (on Vercel nothing runs after the reply); at most a few seconds
+    await Promise.race([bot.notifyRequest(r).catch(e => console.error('telegram alert', e.message)), new Promise(ok => setTimeout(ok, 6000))]);
+    res.status(201).json({request:{id:r.id, date:r.date, status:r.status, name:r.name, event:r.event, phone:r.phone}});
   }));
 
   // the contact form: a question that isn't a booking yet. It lands in the admin's
@@ -267,7 +269,7 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
   }));
 
   // his Telegram assistant (questions answered from the live calendar) and evening-before reminders
-  const bot = botRoutes(api, {store, getCalendar});
+  const bot = botRoutes(api, {store, getCalendar, onChange:() => broadcast('', 'bookings')});
 
   /* ---------- media manager (admin) ---------- */
   const admin = express.Router();
