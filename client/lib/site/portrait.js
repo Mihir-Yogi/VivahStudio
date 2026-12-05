@@ -29,9 +29,10 @@ void main(){
   // alive: every dot drifts on its own small loop, at its own pace, and a slow breath
   // rolls up through the body, so he reads as a living cloud of dots, not a still picture
   float sp = .6 + seed * .8;
-  p.xy += vec2(sin(time * .9 * sp + seed * 40.), cos(time * .8 * sp + seed * 31.)) * .0035;
-  p.z += sin(time * .7 * sp + seed * 6.283) * .012;
-  p.z += sin(time * 1.1 - p.y * 6.) * .006;
+  // (kept small: the face must stay recognisable)
+  p.xy += vec2(sin(time * .7 * sp + seed * 40.), cos(time * .6 * sp + seed * 31.)) * .0012;
+  p.z += sin(time * .6 * sp + seed * 6.283) * .006;
+  p.z += sin(time * .9 - p.y * 6.) * .004;
   // the pointer parts the dots around it
   vec2 d = p.xy - mouse; float r = length(d);
   float push = smoothstep(.16, 0., r) * .05;
@@ -41,7 +42,7 @@ void main(){
   gl_PointSize = px * (.5 + .75 * lum) * (.6 + .4 * b);
   // a faint cloud shows from the very first frame, then brightens as it gathers
   // each dot also glimmers softly
-  vLum = lum; vY = uv.y; vA = (.3 + .7 * b) * (.8 + .2 * sin(time * 2. * sp + seed * 90.));
+  vLum = lum; vY = uv.y; vA = (.3 + .7 * b) * (.88 + .12 * sin(time * 1.5 * sp + seed * 90.));
 }`;
 const fs = `
 uniform float fade;
