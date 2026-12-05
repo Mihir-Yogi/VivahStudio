@@ -11,9 +11,9 @@ export default function SiteRuntime({site, booking}) {
     const ac = new AbortController(), signal = ac.signal, parts = [];
     let alive = true;
     (async () => {
-      const [{gsap}, {ScrollTrigger}, {startHero}, {startLightbox}, {startGallery}, {startBooking}, {startReviews}, {startArtist}] = await Promise.all([
+      const [{gsap}, {ScrollTrigger}, {startHero}, {startLightbox}, {startGallery}, {startBooking}, {startReviews}, {startArtist}, {startAnchors}] = await Promise.all([
         import('gsap'), import('gsap/ScrollTrigger'), import('@/lib/site/hero'), import('@/lib/site/lightbox'),
-        import('@/lib/site/gallery'), import('@/lib/site/booking'), import('@/lib/site/reviews'), import('@/lib/site/artist')]);
+        import('@/lib/site/gallery'), import('@/lib/site/booking'), import('@/lib/site/reviews'), import('@/lib/site/artist'), import('@/lib/site/anchors')]);
       gsap.registerPlugin(ScrollTrigger);
       const data = site || await api('/site').catch(() => siteFallback());
       const cal = booking || await api('/calendar').catch(() => ({calendar:{booked:{}, leave:{}}, requests:[]}));
@@ -27,6 +27,8 @@ export default function SiteRuntime({site, booking}) {
       parts.push(startReviews({reviews:data.reviews || siteFallback().reviews, googleId:data.googleClientId, gsap, ScrollTrigger, signal}));
       parts.push(startArtist({gsap, signal}));
       parts.push(startBooking({calendar:cal.calendar, requests:cal.requests, gsap, ScrollTrigger, signal}));
+      // last, so every section has its real height (and reviews has read any Google sign-in return)
+      startAnchors({signal});
     })();
     // the media manager (or another visitor) saved something: show it — but never
     // throw away a booking form someone is filling in, or their "request sent" note
