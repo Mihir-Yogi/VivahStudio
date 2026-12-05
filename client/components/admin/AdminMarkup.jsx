@@ -157,7 +157,7 @@ export default function AdminMarkup() {
               <div><p className="kick">04 — CONTACT</p><h1>Contact &amp; films</h1></div>
               <span className="ct-saved" id="ctState" aria-live="polite" />
             </div>
-            <p className="note lead">These show on the website: at the bottom of every page, in <b>Ask me anything</b> and next to your photo. Anything left empty is simply not shown. Press <b>Save details</b> after making changes.</p>
+            <p className="note lead">These show on the website: at the bottom of every page and next to your photo. Anything left empty is simply not shown. Press <b>Save details</b> after making changes.</p>
 
             <form className="ct-form" id="ctForm" noValidate>
               <label className="fld"><span>PHONE NUMBER</span><input name="phone" type="tel" inputMode="tel" maxLength={30} autoComplete="off" placeholder="+91 98765 43210" /></label>

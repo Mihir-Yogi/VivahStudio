@@ -1,7 +1,7 @@
 /* Contact details and YouTube films, as saved in the admin (Contact tab).
    getProfile() reads them on the server for pages other than the homepage
    (the homepage gets them with the rest of its content from /api/site).
-   contactWays() turns them into the links the footer, "Ask me anything" and
+   contactWays() turns them into the links the footer and
    the photographer's section show; anything left empty is left out. */
 import {cleanProfile} from '@vivah/shared';
 

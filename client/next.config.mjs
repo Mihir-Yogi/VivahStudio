@@ -60,7 +60,7 @@ export default {
       ...to(['/booking', '/book', '/book-now', '/availability', '/calendar'], '/#booking'),
       ...to(['/about', '/about-us', '/photographer', '/artist', '/team'], '/#artist'),
       ...to(['/reviews', '/testimonials'], '/#reviews'),
-      ...to(['/contact', '/contact-us', '/enquiry', '/inquiry'], '/#contact'),
+      ...to(['/contact', '/contact-us', '/enquiry', '/inquiry'], '/#artist'),
       ...to(['/privacy-policy', '/privacy.html'], '/privacy'),
     ];
   },

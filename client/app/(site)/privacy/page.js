@@ -35,7 +35,6 @@ export default async function Privacy() {
         <h2>What we collect</h2>
         <ul>
           <li><b>Booking requests.</b> When you ask for a date: your name, phone number, the date, the kind of celebration and any note you add.</li>
-          <li><b>Contact messages.</b> When you use the contact form: your name, your email address or phone number, your message and, if you choose, the kind of celebration.</li>
           <li><b>Reviews.</b> To write a review you confirm who you are with Google. We receive your name, email address and Google account ID from Google. Your name, rating and words are shown on the website; <b>your email is never shown</b>. We keep the account ID only so each person can leave one review.</li>
           <li><b>Visit statistics (only if you allow it).</b> If you agree in the cookie notice, Google Analytics records how the site is used — pages viewed, rough location, device type — using cookies. If you decline, it is not loaded at all.</li>
         </ul>
@@ -76,7 +75,7 @@ export default async function Privacy() {
         <p>If we change how we handle your details, we will update this page and the date at the top.</p>
 
         <h2>Contact us</h2>
-        <p>Questions or requests about your details: {reach.length ? <>{reach.reduce((a, x) => a.length ? [...a, ' or ', x] : [x], [])}, or </> : ''}send us a note through the <a href="/#contact">contact form</a>.</p>
+        <p>Questions or requests about your details: {reach.length ? <>{reach.reduce((a, x) => a.length ? [...a, ' or ', x] : [x], [])}.</> : <>see the contact details on the <a href="/#artist">home page</a>.</>}</p>
 
         <p className="legal-back"><a href="/">← Back to the VIVAH home page</a></p>
       </main>

@@ -26,7 +26,7 @@ export default function GlobalNotFound() {
             <a href="/">BACK TO HOME</a>
             <a href="/#gallery">SEE THE PORTFOLIO</a>
             <a href="/#booking">CHECK YOUR DATE</a>
-            <a href="/#contact">CONTACT US</a>
+            <a href="/#artist">CONTACT</a>
           </nav>
         </main>
       </body>

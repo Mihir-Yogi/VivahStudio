@@ -9,7 +9,6 @@ import {BrandIcon} from './BrandIcons';
 
 const I = {
   cal: <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M3 10h18M8 3v4M16 3v4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>,
-  msg: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>,
 };
 
 export default function Artist({profile}) {
@@ -58,10 +57,9 @@ export default function Artist({profile}) {
               {ARTIST.facts.slice(0, 3).map(f => <div key={f.label}><dt>{f.value}</dt><dd>{f.label}</dd></div>)}
             </dl>
           )}
-          {/* planned in two parts: the two main actions, then an even list of ways to reach him */}
+          {/* planned in two parts: the main action, then an even list of ways to reach him */}
           <div className="ar-cta ar-in">
             <a className="ar-btn pri" href="#booking">{I.cal}<span>Book a date</span></a>
-            <a className="ar-btn" href="#contact">{I.msg}<span>Send a message</span></a>
           </div>
           {reach.length > 0 && (
             <ul className="ar-reach ar-in" aria-label={`Contact ${name || 'the photographer'}`}>

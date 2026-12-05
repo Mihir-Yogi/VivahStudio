@@ -9,7 +9,7 @@ export default function PageHeader() {
         <a href="/#gallery">Portfolio</a>
         <a href="/#artist">The artist</a>
         <a href="/#reviews">Reviews</a>
-        <a href="/#contact">Contact</a>
+        <a href="/#artist">Contact</a>
         <a href="/#booking" className="pg-cta">Book a date</a>
       </nav>
     </header>

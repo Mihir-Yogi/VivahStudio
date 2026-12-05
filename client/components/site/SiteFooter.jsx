@@ -38,7 +38,6 @@ export default function SiteFooter({profile}) {
           <a href="/#artist">The artist</a>
           <a href="/#reviews">Kind words</a>
           <a href="/#booking">Book a date</a>
-          <a href="/#contact">Contact</a>
         </nav>
         <div className="sf-col">
           <h3>WHAT I SHOOT</h3>
@@ -50,8 +49,8 @@ export default function SiteFooter({profile}) {
             <a key={c.label} href={c.href} {...(c.ext ? {target: '_blank', rel: 'noopener noreferrer'} : {})}>{c.text}</a>
           )) : (
             <>
-              <span>Questions about packages or your shoot? Send a note and I’ll get back to you.</span>
-              <a href="/#contact" className="sf-link">Send a message →</a>
+              <span>Already know your date? Check it on the calendar.</span>
+              <a href="/#booking" className="sf-link">Check your date →</a>
             </>
           )}
         </div>

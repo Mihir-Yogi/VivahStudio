@@ -4,7 +4,6 @@ import Gallery from '@/components/site/Gallery';
 import Reviews from '@/components/site/Reviews';
 import Lightbox from '@/components/site/Lightbox';
 import SiteFooter from '@/components/site/SiteFooter';
-import Contact from '@/components/site/Contact';
 import Artist from '@/components/site/Artist';
 import SiteRuntime from '@/components/site/SiteRuntime';
 import ToTop from '@/components/site/ToTop';
@@ -35,7 +34,6 @@ export default async function Home() {
       <Gallery items={content.gallery} />
       <Artist profile={content.profile} />
       <Reviews reviews={content.reviews || []} />
-      <Contact profile={content.profile} />
       <SiteFooter profile={content.profile} />
       <ToTop />
       <Lightbox />
