@@ -99,10 +99,14 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
      Five wrong passwords from one place lock sign-in there for 15 minutes. */
   // the password can be given as ADMIN_PASSWORD_HASH (a scrypt hash: `npm run hash-password -w server`)
   // so the plain password is stored nowhere, or as ADMIN_KEY (plain text in the host's encrypted settings)
-  const hashed = parseHash(adminHash);
-  if (adminHash && !hashed) console.error('ADMIN_PASSWORD_HASH is not a valid hash — run: npm run hash-password -w server');
-  // (a broken hash keeps the admin locked rather than open)
-  const keyBuf = adminHash ? Buffer.from(adminHash) : adminKey ? Buffer.from(adminKey) : null;
+  // forgive common paste mistakes in the host's settings: the whole printed line
+  // ("ADMIN_PASSWORD_HASH=scrypt$…"), surrounding quotes or spaces
+  const hashText = String(adminHash || '').trim().replace(/^ADMIN_PASSWORD_HASH\s*=\s*/i, '').replace(/^(['"])(.*)\1$/, '$2').trim();
+  const hashed = parseHash(hashText);
+  if (hashText && !hashed) console.error('ADMIN_PASSWORD_HASH is not a valid hash — run: npm run hash-password -w server' + (adminKey ? ' (ADMIN_KEY is used meanwhile)' : ''));
+  // while switching over, the old ADMIN_KEY keeps working next to the hash; a broken hash with no
+  // ADMIN_KEY keeps the admin locked rather than open
+  const keyBuf = hashed ? Buffer.from(hashText) : adminKey ? Buffer.from(adminKey) : hashText ? Buffer.from(hashText) : null;
   if (!hashed && adminKey && adminKey.length < 12) console.warn('ADMIN_KEY is short — use 12+ characters (a long passphrase is best)');
   const secret = keyBuf ? crypto.createHash('sha256').update('vivah-admin-session:' + keyBuf.toString()).digest() : null;
   const sign = exp => crypto.createHmac('sha256', secret).update(String(exp)).digest('base64url');
@@ -115,10 +119,17 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
   };
   // compare hashes so the check takes the same time whatever the length of the guess
   const keyMatches = async k => {
-    const guess = typeof k === 'string' ? k.slice(0, 256) : '';
-    if (adminHash) return !!hashed && verifyHash(guess, hashed);
-    const a = crypto.createHash('sha256').update(guess).digest(), b = crypto.createHash('sha256').update(keyBuf).digest();
-    return crypto.timingSafeEqual(a, b);
+    const typed = typeof k === 'string' ? k.slice(0, 256) : '';
+    // a stray space from the keyboard or autofill shouldn't lock the studio out
+    const guesses = typed.trim() && typed.trim() !== typed ? [typed, typed.trim()] : [typed];
+    for (const guess of guesses) {
+      if (hashed && await verifyHash(guess, hashed)) return true;
+      if (adminKey) {
+        const a = crypto.createHash('sha256').update(guess).digest(), b = crypto.createHash('sha256').update(adminKey).digest();
+        if (crypto.timingSafeEqual(a, b)) return true;
+      }
+    }
+    return false;
   };
   const fails = new Map(); // ip -> {n, until}
   const LOCK_MIN = 15, MAX_TRIES = 5;

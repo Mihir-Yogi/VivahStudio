@@ -16,4 +16,8 @@ const again = await ask('Type it again: ');
 rl.close();
 if (pw !== again) { console.error('\nThe two passwords are different — nothing was made.'); process.exit(1); }
 if (pw.length < 12) { console.error('\nPlease use at least 12 characters (a few random words work well).'); process.exit(1); }
-console.log('\nADMIN_PASSWORD_HASH=' + await hashPassword(pw));
+const hash = await hashPassword(pw);
+console.log('\nIn Vercel → Settings → Environment Variables:');
+console.log('  Name:   ADMIN_PASSWORD_HASH');
+console.log('  Value:  ' + hash);
+console.log('\nPaste only the value (it starts with scrypt$), then redeploy.');

@@ -32,8 +32,8 @@ You can now store only a **scrypt hash** of it: `ADMIN_PASSWORD_HASH`. Sign-in c
 ## Your three steps
 1. **Use a strong admin password stored as a hash:**
    - Run `npm run hash-password -w server` and type a new password: 12+ characters; 4 random words is ideal.
-   - In Vercel → Settings → Environment Variables, add `ADMIN_PASSWORD_HASH` with the printed value.
-   - Delete `ADMIN_KEY`, then redeploy. Everyone signed in gets signed out once.
+   - In Vercel → Settings → Environment Variables, add `ADMIN_PASSWORD_HASH`. For the value, paste only the printed value (it starts with `scrypt$`), then redeploy.
+   - Sign in with the new password. Once it works, delete `ADMIN_KEY` and redeploy. Until then the old password keeps working too. Everyone signed in gets signed out once.
 2. **Hide the admin's address:** in Vercel, add `ADMIN_PATH` with a private word only you know, e.g. `studio-k7q2m9x4`.
    - The admin then opens at `yoursite/studio-k7q2m9x4`. Bookmark it.
    - `yoursite/admin` shows "page not found".
