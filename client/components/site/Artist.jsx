@@ -2,7 +2,6 @@
    background), a camera focus box that locks onto his signature bald head, and a light
    glint that sweeps across it; the name, story and ways to get in touch appear beside.
    The motion is lib/site/artist.js (GSAP); this is the content. */
-import Image from 'next/image';
 import {ARTIST, STUDIO} from '@/lib/studio';
 
 const I = {
@@ -35,9 +34,13 @@ export default function Artist() {
             <div className="ar-glow" aria-hidden="true" />
             <div className="ar-ring" aria-hidden="true" />
             <div className="ar-photo">
-              <Image src={ARTIST.portrait || '/artist.png'} alt={`${name || 'The photographer'}, wedding and event photographer`}
-                width={900} height={1280} sizes="(max-width: 900px) 92vw, 46vw" />
-              <span className="ar-shine" aria-hidden="true" style={{'--cut': `url(${ARTIST.portrait || '/artist.png'})`}} />
+              {/* plain static files (no image resizer): small WebP for phones, larger WebP, PNG as a last resort */}
+              <picture>
+                <source type="image/webp" srcSet="/artist-560.webp 560w, /artist.webp 900w" sizes="(max-width: 900px) 92vw, 46vw" />
+                <img src={ARTIST.portrait || '/artist.png'} alt={`${name || 'The photographer'}, wedding and event photographer`}
+                  width={900} height={1280} loading="lazy" decoding="async" />
+              </picture>
+              <span className="ar-shine" aria-hidden="true" style={{'--cut': 'url(/artist-560.webp)'}} />
             </div>
             {/* a camera's autofocus box — it hunts, then locks onto the head */}
             <div className="ar-focus" id="arFocus" aria-hidden="true">
