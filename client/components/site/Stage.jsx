@@ -15,7 +15,6 @@ export default function Stage({hasGallery = true}) {
           <div id="cap" suppressHydrationWarning>Weddings, baby showers &amp; every celebration.</div>
           {/* puts the headline in its opening place straight away, before the rest of the page's scripts */}
           <script dangerouslySetInnerHTML={{__html: HEADLINE_START}} />
-          <div id="glow" />
           <div id="rule" />
           {/* photo ribbon, near side and the landed grid: over the headline */}
           <canvas id="glf" aria-hidden="true" />

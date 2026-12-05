@@ -39,6 +39,20 @@ export function startAnchors({signal}) {
     const hash = location.hash;
     setTimeout(() => { go(hash, 'auto'); clean(); }, 0);
   }
+  // the back-to-top button shows once the visitor is past the first screen (the hero's scroll track)
+  const top = document.getElementById('toTop'), track = document.getElementById('track');
+  if (top) {
+    let queued = false;
+    const check = () => {
+      queued = false;
+      const show = scrollY > Math.max(innerHeight, (track ? track.offsetHeight : 0) - innerHeight * .5);
+      top.classList.toggle('show', show); top.tabIndex = show ? 0 : -1;
+    };
+    window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(check); } }, {passive:true, signal});
+    window.addEventListener('resize', check, {signal});
+    check();
+  }
+
   // a section typed or pasted into the address on this page: the browser has already scrolled there
   window.addEventListener('hashchange', () => { if (location.hash && SECTION.test(location.hash) && document.getElementById(location.hash.slice(1))) clean(); }, {signal});
 }

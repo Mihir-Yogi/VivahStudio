@@ -5,7 +5,7 @@
    alpha). Every pixel inside the cut-out becomes one dot: brighter parts
    of the photo give bigger, brighter dots. The dots gather into the face
    when the page opens, breathe gently, lean towards the pointer and part
-   around it. lib/site/hero.js places it, fades it out on scroll and draws
+   around it — or, on phones, turn as the phone is tilted. lib/site/hero.js places it, fades it out on scroll and draws
    it on the bottom layer, under the headline and the photo ribbon.
    ===================================================================== */
 import * as THREE from 'three';
@@ -126,7 +126,8 @@ export function makePortrait({onReady}) {
     // breathe: let the dots drift gently (computers); on phones they hold still once gathered.
     // Returns 0: nothing to draw; 1: only the slow drift (can be drawn at a lower frame rate);
     // 2: must be drawn this frame (gathering, following the pointer).
-    update(dt, fade, mouseLocal, leanX, breathe) {
+    // leanY: tips him forward/back a little (phones, from the tilt of the phone).
+    update(dt, fade, mouseLocal, leanX, breathe, leanY = 0) {
       if (!ready) return 0;
       const u = mat.uniforms;
       points.visible = fade > .002;
@@ -141,6 +142,8 @@ export function makePortrait({onReady}) {
       if (u.mouse.value.distanceToSquared(m) > 1e-6) { u.mouse.value.lerp(m, Math.min(1, dt * 8)); follow = true; }
       const lean = (leanX || 0) * .22 - points.rotation.y;
       if (Math.abs(lean) > 1e-4) { points.rotation.y += lean * Math.min(1, dt * 4); follow = true; }
+      const tip = (leanY || 0) * .1 - points.rotation.x;
+      if (Math.abs(tip) > 1e-4) { points.rotation.x += tip * Math.min(1, dt * 4); follow = true; }
       return gathering || follow ? 2 : breathe ? 1 : 0;
     },
     dispose() { dead = true; geo.dispose(); mat.dispose(); },

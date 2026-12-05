@@ -7,6 +7,7 @@ import SiteFooter from '@/components/site/SiteFooter';
 import Contact from '@/components/site/Contact';
 import Artist from '@/components/site/Artist';
 import SiteRuntime from '@/components/site/SiteRuntime';
+import ToTop from '@/components/site/ToTop';
 import {siteFallback} from '@vivah/shared';
 import {SEO, jsonLd, organizationLd, websiteLd, personLd} from '@/lib/seo';
 
@@ -36,6 +37,7 @@ export default async function Home() {
       <Reviews reviews={content.reviews || []} />
       <Contact profile={content.profile} />
       <SiteFooter profile={content.profile} />
+      <ToTop />
       <Lightbox />
       <SiteRuntime site={site} booking={booking} />
     </>

@@ -15,7 +15,6 @@ body{font-family:var(--f-sans),system-ui,sans-serif;color:var(--ink);background:
 #glf,h1 .hl,#cap{pointer-events:none}
 #l1,#l2,#cap{opacity:0} /* until the script has put them in their starting place (avoids a flash at the centre) */
 .top{position:absolute;left:32px;right:32px;top:26px;display:flex;align-items:center;justify-content:flex-start;gap:12px;pointer-events:none}
-#glow{position:absolute;left:0;right:0;top:0;height:42%;background:linear-gradient(rgba(244,241,234,.1),rgba(244,241,234,0))}
 .logo{flex:none;display:flex;align-items:center;gap:9px;font-size:19px;font-weight:600;letter-spacing:.09em;color:var(--ink);text-decoration:none;pointer-events:auto}
 .logo svg{width:22px;height:18px;fill:var(--ink)}
 .acts{display:flex;align-items:center;gap:7px;pointer-events:auto;margin-left:auto}
@@ -523,6 +522,19 @@ body{font-family:var(--f-sans),system-ui,sans-serif;color:var(--ink);background:
 .sf-legal a,.sf-cookie{color:inherit;transition:color .3s}
 .sf-cookie{background:none;border:0;padding:0;font:inherit;letter-spacing:inherit;cursor:pointer}
 .sf-legal a:hover,.sf-cookie:hover{color:var(--ink)}
+
+/* ---------- back to top: a quiet round button, bottom right, once past the first screen ---------- */
+.to-top{position:fixed;right:max(22px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));z-index:9;
+  display:grid;place-items:center;width:46px;height:46px;border:1px solid var(--line2);border-radius:50%;
+  background:rgba(10,10,11,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--ink);
+  opacity:0;visibility:hidden;transform:translateY(10px);
+  transition:opacity .35s ease,transform .35s ease,visibility 0s linear .35s,background .25s,color .25s,border-color .25s}
+.to-top.show{opacity:1;visibility:visible;transform:none;transition:opacity .35s ease,transform .35s ease,visibility 0s,background .25s,color .25s,border-color .25s}
+.to-top svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.to-top:hover{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.to-top:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+@media (max-width:760px){.to-top{width:42px;height:42px;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom))}}
+@media (prefers-reduced-motion:reduce){.to-top,.to-top.show{transform:none}}
 
 /* ---------- analytics choice ---------- */
 .consent{position:fixed;left:18px;bottom:18px;z-index:60;width:min(420px,calc(100vw - 36px));display:grid;gap:14px;padding:18px;border:1px solid var(--line2);border-radius:8px;background:rgba(13,13,14,.94);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-size:13px;line-height:1.5;color:var(--mid);animation:consentIn .5s cubic-bezier(.2,.7,.2,1)}
