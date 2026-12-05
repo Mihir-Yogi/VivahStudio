@@ -10,6 +10,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {jsonStore} from './store/json.js';
 import {createApi} from './routes.js';
+import {startReminderClock} from './whatsapp.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch {}
@@ -26,7 +27,7 @@ const store = process.env.MONGODB_URI
   : jsonStore(path.join(ROOT, 'data', 'db.json'));
 await store.init();
 
-const {api, prepare} = createApi({store, uploadsDir:UPLOADS, blob:BLOB, live:!ON_VERCEL, keyRequired:ON_VERCEL, adminKey:process.env.ADMIN_KEY || '', adminHash:(process.env.ADMIN_PASSWORD_HASH || '').trim(), maxUploadMb:Number(process.env.MAX_UPLOAD_MB) || 500,
+const {api, prepare, whatsapp} = createApi({store, uploadsDir:UPLOADS, blob:BLOB, live:!ON_VERCEL, keyRequired:ON_VERCEL, adminKey:process.env.ADMIN_KEY || '', adminHash:(process.env.ADMIN_PASSWORD_HASH || '').trim(), maxUploadMb:Number(process.env.MAX_UPLOAD_MB) || 500,
   googleClientId:(process.env.GOOGLE_CLIENT_ID || '').trim()});
 await prepare();
 
@@ -53,7 +54,8 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
-app.use(express.json({limit:'200kb'}));
+// (WhatsApp's messages keep their exact bytes too, so their signature can be checked)
+app.use(express.json({limit:'200kb', verify:(req, res, buf) => { if (req.originalUrl.startsWith('/api/whatsapp/')) req.rawBody = buf; }}));
 // uploaded photos and films: file names are unique ids, so they can be cached for good
 // (files are only ever shown as pictures or films — never run as a page)
 if (!BLOB) app.use('/uploads', (req, res, next) => { res.set('Content-Security-Policy', "default-src 'none'; sandbox"); next(); },
@@ -68,6 +70,9 @@ app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({error:'Something went wrong on the server'});
 });
+
+// reminders: Vercel Cron calls /api/cron/reminders; a computer that stays on checks the clock itself
+if (!ON_VERCEL) startReminderClock(whatsapp.sendReminders, whatsapp.cfg);
 
 // Vercel runs the exported app itself; on a computer it listens on PORT
 if (!ON_VERCEL) app.listen(PORT, () => {

@@ -10,6 +10,7 @@ import {SLOTS, fillShowcase, byNewest, CATEGORIES, EVENTS, typeOf, extOf, view, 
   normalizeCalendar, publicReview, cleanProfile, youtubeId, youtubeWatch} from '@vivah/shared';
 import {removeDemo} from './remove-demo.js';
 import {broadcast, eventsHandler} from './events.js';
+import {whatsappRoutes} from './whatsapp.js';
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/, HM_RE = /^\d{2}:\d{2}$/;
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
@@ -265,6 +266,9 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
     res.status(201).json({ok:true});
   }));
 
+  // WhatsApp for the studio: questions answered from the live calendar, evening-before reminders
+  const whatsapp = whatsappRoutes(api, {store, getCalendar});
+
   /* ---------- media manager (admin) ---------- */
   const admin = express.Router();
   admin.use(requireAdmin);
@@ -472,5 +476,5 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
 
 
   api.use('/admin', admin);
-  return {api, prepare};
+  return {api, prepare, whatsapp};
 }
