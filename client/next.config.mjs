@@ -6,14 +6,14 @@ import os from 'node:os';
 const API = process.env.API_URL || 'http://localhost:4000';
 const PROD = process.env.NODE_ENV === 'production';
 
-// what the pages may load: only this site, Google fonts, Vercel Blob uploads,
+// what the pages may load: only this site (fonts included), Vercel Blob uploads,
 // Google's sign-in (for reviews) and Google Analytics (only after the visitor allows it). Anything else — an injected script, a stray iframe — is blocked.
 const CSP = [
   "default-src 'self'",
   // Next.js and the intro animation use small inline scripts
   "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data: blob: https://i.ytimg.com https://*.public.blob.vercel-storage.com https://*.googleusercontent.com https://*.google-analytics.com https://www.googletagmanager.com",
   "media-src 'self' blob: https://*.public.blob.vercel-storage.com",
   "connect-src 'self' https://*.public.blob.vercel-storage.com https://vercel.com https://www.googleapis.com https://oauth2.googleapis.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com",

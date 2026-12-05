@@ -22,7 +22,7 @@ const encode = (cv, type, q) => new Promise((ok, no) => cv.toBlob(b => b ? ok(b)
 // WebP is about a third smaller than JPEG; a browser that can't write it hands back PNG, so fall back to JPEG
 async function toBlob(cv, q) {
   const w = await encode(cv, 'image/webp', q).catch(() => null);
-  return w && w.type === 'image/webp' ? w : encode(cv, 'image/jpeg', q);
+  return w && w.type === 'image/webp' ? w : encode(cv, 'image/jpeg', q - .04); // (iPhone Safari can't make WebP)
 }
 function tinyURL(cv) {
   const w = cv.toDataURL('image/webp', .5);
@@ -57,7 +57,7 @@ export async function makePreview(source, type) {
     el = await imageOf(source); w = el.width; h = el.height;
   }
   if (!w || !h) throw new Error('empty preview');
-  const thumb = await toBlob(canvasOf(el, w, h, THUMB), .8);
+  const thumb = await toBlob(canvasOf(el, w, h, THUMB), .74); // looks the same on screen, about a third lighter than .8
   const lqip = tinyURL(canvasOf(el, w, h, TINY));
   if (el.close) el.close();
   return {thumb, lqip, w, h};

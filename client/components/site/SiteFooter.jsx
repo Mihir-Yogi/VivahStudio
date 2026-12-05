@@ -12,7 +12,8 @@ const ARROW = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6
 export default function SiteFooter({profile}) {
   const now = new Date(), year = now.getFullYear();
   const season = now.getMonth() >= 9 ? year + 1 : year; // from October, talk about next year
-  const contact = contactWays(profile);
+  // short and text-only: the full contact cards with icons are in the photographer's section
+  const contact = contactWays(profile).map(c => ({...c, text: c.k === 'wa' ? 'WhatsApp' : c.k === 'yt' ? 'YouTube' : c.k === 'ig' ? 'Instagram' : c.text}));
 
   return (
     <footer className="site-foot">
@@ -46,9 +47,7 @@ export default function SiteFooter({profile}) {
         <div className="sf-col">
           <h3>SAY HELLO</h3>
           {contact.length ? contact.map(c => (
-            <a key={c.label} href={c.href} {...(c.ext ? {target: '_blank', rel: 'noopener noreferrer'} : {})}>
-              <i>{c.label}</i>{c.text}
-            </a>
+            <a key={c.label} href={c.href} {...(c.ext ? {target: '_blank', rel: 'noopener noreferrer'} : {})}>{c.text}</a>
           )) : (
             <>
               <span>Questions about packages or your shoot? Send a note and I’ll get back to you.</span>

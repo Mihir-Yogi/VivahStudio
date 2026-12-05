@@ -1,7 +1,6 @@
 'use client';
 /* "Ask us anything" — a simple contact form for questions that aren't a date booking yet.
-   Messages go to the admin (Bookings → Requests), marked MESSAGE. Phone, email and
-   WhatsApp beside it come from the admin (Contact tab). */
+   Messages go to the admin (Bookings → Requests), marked MESSAGE. */
 import {useState} from 'react';
 import {EVENTS} from '@vivah/shared';
 import {api} from '@/lib/api';
@@ -10,7 +9,8 @@ import {contactWays} from '@/lib/profile';
 const isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 
 export default function Contact({profile}) {
-  const direct = contactWays(profile).filter(w => ['wa', 'call', 'mail'].includes(w.k));
+  // the numbers themselves are shown once, beside his photo — here just a pointer to them
+  const hasWays = contactWays(profile).some(w => ['wa', 'call', 'mail'].includes(w.k));
   const [state, setState] = useState({step: 'form', err: '', name: ''});
   async function send(e) {
     e.preventDefault();
@@ -34,14 +34,7 @@ export default function Contact({profile}) {
           <p className="g-kick">VIVAH — CONTACT</p>
           <h2 id="contactTitle">Ask me<br />anything.</h2>
           <p className="cp-txt">Packages, travel, an idea for your shoot — send a note and I’ll get back to you. Already know your date? <a href="#booking">Check the calendar</a>.</p>
-          {direct.length > 0 && (
-            <ul className="ct-direct">
-              {direct.map(w => (
-                <li key={w.k}><span>{w.label.toUpperCase()}</span>
-                  <a href={w.href} {...(w.ext ? {target: '_blank', rel: 'noopener noreferrer'} : {})}>{w.k === 'wa' ? 'Message on WhatsApp' : w.text}</a></li>
-              ))}
-            </ul>
-          )}
+          {hasWays && <p className="ct-alt">Prefer WhatsApp or a call? <a href="#artist">My numbers are here ↑</a></p>}
         </div>
         <div className="ct-panel" aria-live="polite">
           {state.step === 'sent' ? (

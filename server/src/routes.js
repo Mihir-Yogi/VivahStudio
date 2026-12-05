@@ -175,21 +175,22 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
 
   // HERO → the featured cards; GALLERY → everything marked "show in gallery", in order
   api.get('/site', h(async (req, res) => {
-    const media = await store.listMedia(), byId = new Map(media.map(m => [m.id, m]));
-    const featured = (await store.getMeta('featured')) || [];
+    // the four reads go out together (one wait for the database instead of four in a row)
+    const [media, featuredRaw, reviews, profile] = await Promise.all([store.listMedia(), store.getMeta('featured'), getReviews(), getProfile()]);
+    const featured = featuredRaw || [], byId = new Map(media.map(m => [m.id, m]));
     res.set('Cache-Control', 'no-store');
     res.json({hero:fillShowcase(featured, media).map(s => byId.get(s.id)).filter(Boolean).map(view), gallery:media.filter(m => m.inGallery).sort(byNewest).map(view),
-      reviews:(await getReviews()).filter(r => r.show).map(publicReview), googleClientId:googleClientId || null, profile:await getProfile()});
+      reviews:reviews.filter(r => r.show).map(publicReview), googleClientId:googleClientId || null, profile});
   }));
 
   api.get('/profile', h(async (req, res) => { res.set('Cache-Control', 'no-store'); res.json({profile:await getProfile()}); }));
 
   // the website only needs to know which dates have a request waiting — never who asked
   api.get('/calendar', h(async (req, res) => {
-    const requests = (await store.listRequests()).filter(r => r.status === 'pending' && r.kind !== 'message')
-      .map(r => ({id:r.id, date:r.date, status:r.status}));
+    const [all, calendar] = await Promise.all([store.listRequests(), getCalendar()]);
+    const requests = all.filter(r => r.status === 'pending' && r.kind !== 'message').map(r => ({id:r.id, date:r.date, status:r.status}));
     res.set('Cache-Control', 'no-store');
-    res.json({calendar:await getCalendar(), requests});
+    res.json({calendar, requests});
   }));
 
   // a visitor asks for a date; the studio calls them and decides full or half day

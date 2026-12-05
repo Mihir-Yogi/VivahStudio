@@ -1,6 +1,7 @@
 /* The website's 404 page: shown for any address that doesn't exist (and for /admin on the
    live site). It keeps the studio's look and points visitors back to the work. */
 import './not-found.css';
+import {fontVars} from '@/lib/fonts';
 
 export const metadata = {
   title: 'Page not found · VIVAH',
@@ -12,12 +13,8 @@ const LOGO = <svg viewBox="0 0 22 18" aria-hidden="true"><path d="M11 0l11 18h-6
 
 export default function GlobalNotFound() {
   return (
-    <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet" />
-      </head>
+    <html lang="en" className={fontVars}>
+      <head />
       <body>
         <header className="nf-top"><a className="nf-logo" href="/">{LOGO}VIVAH</a></header>
         <main className="nf">

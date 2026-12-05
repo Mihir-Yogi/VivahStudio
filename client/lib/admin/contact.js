@@ -14,7 +14,7 @@ export function startContact() {
   const ac = new AbortController(), signal = ac.signal;
   const on = (t, ev, fn) => t.addEventListener(ev, fn, {signal});
   const $ = id => document.getElementById(id);
-  const addNote = $('ctAddNote'), form = $('ctForm'), add = $('ctAdd'), list = $('ctList'), state = $('ctState'), saveBtn = $('ctSave'), note = $('ctNote');
+  const form = $('ctForm'), add = $('ctAdd'), list = $('ctList'), state = $('ctState'), saveBtn = $('ctSave'), note = $('ctNote');
   let profile = null, saving = Promise.resolve(), stateT = 0, dirty = false;
 
   // typed but not saved yet: the button lights up and leaving the page asks first
@@ -101,7 +101,10 @@ export function startContact() {
     e.preventDefault();
     const inp = add.elements.url, url = inp.value.trim(), id = youtubeId(url);
     // the answer goes right under the box, where the eyes are
-    const say = (msg, kind = 'err') => { addNote.className = 'ct-note ct-add-note ' + kind; addNote.textContent = msg; };
+    const say = (msg, kind = 'err') => {
+      const box = $('ctAddNote'); // looked up each time, so an older open page can't break adding
+      if (box) { box.className = 'ct-note ct-add-note ' + kind; box.textContent = msg; } else if (msg) show(msg, kind);
+    };
     say('', '');
     if (!url) { inp.focus(); return; }
     if (!profile) { say('Your details are still loading — try again in a moment.'); return; }

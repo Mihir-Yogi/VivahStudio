@@ -1,6 +1,7 @@
 import './site.css';
 import {SITE_URL, SEO, og} from '@/lib/seo';
 import Analytics from '@/components/site/Analytics';
+import {fontVars} from '@/lib/fonts';
 
 const GSC = (process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '').trim();
 
@@ -21,12 +22,8 @@ export const viewport = {width: 'device-width', initialScale: 1, themeColor: '#0
 
 export default function SiteLayout({children}) {
   return (
-    <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet" />
-      </head>
+    <html lang="en" className={fontVars}>
+      <head />
       <body>
         {children}
         <Analytics />
