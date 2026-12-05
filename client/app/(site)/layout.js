@@ -23,7 +23,10 @@ export const viewport = {width: 'device-width', initialScale: 1, themeColor: '#0
 export default function SiteLayout({children}) {
   return (
     <html lang="en" className={fontVars}>
-      <head />
+      <head>
+        {/* the hero's dot portrait is the first thing people see: fetch its light map with the page */}
+        <link rel="preload" href="/hero-portrait.webp?v=4" as="image" type="image/webp" fetchPriority="high" />
+      </head>
       <body>
         {children}
         <Analytics />

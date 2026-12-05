@@ -419,11 +419,9 @@ void main(){
   }
   loop();
 
-  // the dotted portrait is built once the first screen is up and the browser has a quiet
-  // moment, so it never slows the page down while it loads
-  const startDots = () => { if (!dead) portrait.start(() => renderer.compileAsync(bgScene, camera)); };
-  if ('requestIdleCallback' in window) requestIdleCallback(startDots, {timeout:1500});
-  else timers.push(setTimeout(startDots, 500));
+  // the dotted portrait is the first thing people see, so it is built straight away
+  // (its light map is preloaded with the page and takes only a few milliseconds to read)
+  portrait.start(() => renderer.compileAsync(bgScene, camera));
 
   return {
     // the lightbox pauses the scroll scene while it is open

@@ -21,8 +21,9 @@ uniform vec2 mouse;
 varying float vLum, vY, vA;
 void main(){
   vec3 p = position;
-  // gather: every dot starts scattered and settles into place as the page opens
-  float b = smoothstep(seed * .45, seed * .45 + .55, build);
+  // gather: every dot starts scattered and settles into place as the page opens (quickly, so
+  // people see him at once and don't scroll past an empty screen)
+  float b = smoothstep(seed * .25, seed * .25 + .6, build);
   vec3 from = vec3(sin(seed * 91.7) * .8, cos(seed * 47.3) * .7, sin(seed * 13.1) * 1.2);
   p += from * (1. - b);
   // breathing
@@ -35,7 +36,8 @@ void main(){
   vec4 mv = modelViewMatrix * vec4(p, 1.);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = px * (.5 + .75 * lum) * (.6 + .4 * b);
-  vLum = lum; vY = uv.y; vA = b;
+  // a faint cloud shows from the very first frame, then brightens as it gathers
+  vLum = lum; vY = uv.y; vA = .3 + .7 * b;
 }`;
 const fs = `
 uniform float fade;
@@ -62,8 +64,8 @@ export function makePortrait({onReady}) {
   let ready = false, rows = 1, buildT = 0;
 
   let img = null, dead = false;
-  // builds the dots from the light map. Called by the hero once the page is up and the
-  // browser has a free moment, so it never holds up the first screen.
+  // builds the dots from the light map. Called by the hero as soon as it starts; the light map
+  // is preloaded with the page (see app/(site)/layout.js), so this is quick.
   // compile: warms the dots' shader up in the background before they are first drawn.
   async function start(compile) {
     if (img || dead) return;
@@ -130,8 +132,9 @@ export function makePortrait({onReady}) {
       points.visible = fade > .002;
       u.fade.value = fade;
       if (!points.visible) return 0;
-      const gathering = buildT < 1.6;
-      buildT = Math.min(1.6, buildT + dt); u.build.value = buildT / 1.6;
+      const GATHER = .9; // seconds
+      const gathering = buildT < GATHER;
+      buildT = Math.min(GATHER, buildT + dt); u.build.value = buildT / GATHER;
       if (breathe || gathering) u.time.value += dt;
       let follow = false;
       const m = mouseLocal || FAR;
