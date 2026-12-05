@@ -45,7 +45,19 @@ export const thumbOf = it => it.thumbUrl || (it.thumbFile ? '/uploads/' + it.thu
 // what the website gets: the full file, plus (when made) a small preview, a tiny blurred
 // placeholder shown instantly, and the size so the space is kept before anything loads
 export const view = it => ({id:it.id, title:it.title, category:it.category, type:it.type, src:srcOf(it),
-  ...(thumbOf(it) ? {thumb:thumbOf(it)} : {}), ...(it.lqip ? {lqip:it.lqip} : {}), ...(it.w && it.h ? {w:it.w, h:it.h} : {})});
+  ...(thumbOf(it) ? {thumb:thumbOf(it)} : {}), ...(it.lqip ? {lqip:it.lqip} : {}), ...(it.w && it.h ? {w:it.w, h:it.h} : {}),
+  ...(it.frame ? {frame:it.frame} : {})});
+/* how a photo sits in its homepage card (set by him in the media manager; the gallery always
+   shows the original). fit:true = the whole picture with a blurred copy around it; otherwise it
+   fills the card, zoomed in by z (1–4) around the point x,y (0–1 across and down the picture).
+   null = not set: the automatic rule (wide pictures fill the card from the middle,
+   portrait and square ones are shown whole). */
+export const FRAME_ZOOM = 4;
+export function cleanFrame(f) {
+  if (!f || typeof f !== 'object') return null;
+  const n = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 1000) / 1000 : d; };
+  return f.fit ? {fit:true} : {fit:false, x:n(f.x, 0, 1, .5), y:n(f.y, 0, 1, .5), z:n(f.z, 1, FRAME_ZOOM, 1)};
+}
 // the API can't be reached: the page still shows, just without works
 export const siteFallback = () => ({hero:[], gallery:[], reviews:[]});
 

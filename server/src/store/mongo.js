@@ -14,6 +14,7 @@ const Media = mongoose.model('Media', new mongoose.Schema({
   blob:Boolean,        // uploads kept in Vercel Blob (url is the blob's address)
   // quick previews made when uploading: a small picture (poster frame for films) and a tiny blurred one
   thumbUrl:String, thumbFile:String, lqip:String, w:Number, h:Number,
+  frame:mongoose.Schema.Types.Mixed, // how it sits in its homepage card ({fit} or {x, y, z}); null = automatic
   name:String, size:Number, mime:String,
   inGallery:{type:Boolean, default:true}, order:{type:Number, index:true}, added:Number,
 }, opts));

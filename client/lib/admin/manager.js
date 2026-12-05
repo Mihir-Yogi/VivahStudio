@@ -72,29 +72,108 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
     }
     return el;
   }
-  // same rule as the website: portrait and square media are shown whole,
-  // with a blurred copy of themselves filling both sides
-  const BLUR_BELOW = 1.05;
+  // each picture sits in its card the way he set it with "Fit to frame" (exactly as on the
+  // homepage); not set yet: the website's automatic rule — portrait and square media are
+  // shown whole with a blurred copy of themselves around them, wide ones fill the card
+  const BLUR_BELOW = 1.05, CARD = 2.1 / 1.32;
+  const placeIn = (el, f) => {
+    const at = `${f.x * 100}% ${f.y * 100}%`;
+    Object.assign(el.style, {objectPosition:at, transformOrigin:at, transform:f.z > 1 ? `scale(${f.z})` : ''});
+  };
   function framed(it, play) {
-    const box = document.createElement('div'), el = mediaEl(it, play);
+    const box = document.createElement('div'), el = mediaEl(it, play), f = it.frame;
     box.className = 'mf'; box.append(el);
-    const check = (w, h) => {
-      if (!w || !h || w / h >= BLUR_BELOW) return;
+    const blur = () => {
       const bg = mediaEl(it, play); bg.className = 'mbg'; bg.removeAttribute('loading');
       box.classList.add('blurfit'); box.prepend(bg);
       if (bg.tagName === 'VIDEO') {
         el.addEventListener('play', () => { bg.currentTime = el.currentTime; bg.play().catch(() => {}); });
         el.addEventListener('pause', () => bg.pause());
       }
-      box.dispatchEvent(new CustomEvent('portrait', {bubbles:true}));
     };
-    if (el.tagName === 'VIDEO') el.addEventListener('loadedmetadata', () => check(el.videoWidth, el.videoHeight), {once:true});
-    else if (el.complete && el.naturalWidth) queueMicrotask(() => check(el.naturalWidth, el.naturalHeight));
-    else el.addEventListener('load', () => check(el.naturalWidth, el.naturalHeight), {once:true});
+    if (f && f.fit) blur();
+    else if (f) placeIn(el, f);
+    else {
+      const check = (w, h) => { if (w && h && w / h < BLUR_BELOW) blur(); };
+      if (el.tagName === 'VIDEO') el.addEventListener('loadedmetadata', () => check(el.videoWidth, el.videoHeight), {once:true});
+      else if (el.complete && el.naturalWidth) queueMicrotask(() => check(el.naturalWidth, el.naturalHeight));
+      else el.addEventListener('load', () => check(el.naturalWidth, el.naturalHeight), {once:true});
+    }
     return box;
   }
+
+  /* ---------- fit to frame ----------
+     How a picture sits in its homepage card: fill the card (drag to move it, zoom in) or
+     show the whole picture. Only the homepage uses it; the gallery shows the original. */
+  let fe = null; // {it, f}
+  const feSize = () => {
+    const el = $('feFrame').querySelector('.mf > :not(.mbg)');
+    const w = (el && (el.naturalWidth || el.videoWidth)) || fe.it.w, h = (el && (el.naturalHeight || el.videoHeight)) || fe.it.h;
+    return w && h ? {w, h} : null;
+  };
+  function feDraw() {
+    const {it, f} = fe;
+    $('feFrame').replaceChildren(framed({...it, frame:f}, true));
+    $('frameEd').querySelectorAll('[data-m]').forEach(b => b.classList.toggle('solid', (b.dataset.m === 'fit') === !!f.fit));
+    $('feZoomRow').hidden = !!f.fit;
+    $('feZoom').value = f.fit ? 1 : f.z;
+    $('feHint').textContent = f.fit ? 'The whole photo is shown, with a soft blurred copy of it filling the rest of the frame.'
+      : 'Drag the photo to move it, and zoom in if you like. The homepage shows it exactly like this.';
+  }
+  function openFrame(it) {
+    const f = it.frame;
+    fe = {it, f:f ? {...f} : null};
+    if (!fe.f) { // start from what the website does now
+      const sz = it.w && it.h ? it.w / it.h : 1.6;
+      fe.f = sz < BLUR_BELOW ? {fit:true} : {fit:false, x:.5, y:.5, z:1};
+    }
+    $('feTitle').textContent = `Fit “${it.title}” to the frame`;
+    feDraw();
+    $('frameEd').classList.add('open');
+  }
+  const closeFrame = () => { $('frameEd').classList.remove('open'); $('feFrame').replaceChildren(); fe = null; };
+  $('feClose').onclick = closeFrame;
+  $('frameEd').onclick = e => { if (e.target === $('frameEd')) closeFrame(); };
+  on(window, 'keydown', e => { if (e.key === 'Escape' && fe) closeFrame(); });
+  $('frameEd').querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+    fe.f = b.dataset.m === 'fit' ? {fit:true} : {fit:false, x:.5, y:.5, z:1}; feDraw();
+  });
+  const feApply = () => { const el = $('feFrame').querySelector('.mf > :not(.mbg)'); if (el && !fe.f.fit) placeIn(el, fe.f); };
+  $('feZoom').oninput = () => { if (fe.f.fit) return; fe.f.z = +$('feZoom').value; feApply(); };
+  // dragging moves the picture under the frame; the point x,y is what stays in view
+  let drag = null;
+  on($('feFrame'), 'pointerdown', e => {
+    if (!fe || fe.f.fit) return;
+    const sz = feSize(); if (!sz) return;
+    const va = sz.w / sz.h, sx = va > CARD ? CARD / va : 1, sy = va > CARD ? 1 : va / CARD;
+    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, fx:fe.f.x, fy:fe.f.y, sx, sy, r:$('feFrame').getBoundingClientRect()};
+    $('feFrame').setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  on($('feFrame'), 'pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const z = fe.f.z, wx = drag.sx / z, wy = drag.sy / z; // how much of the picture the frame shows
+    const mv = (d, size, win) => win < 1 ? -d / size * win / (1 - win) : 0;
+    fe.f.x = Math.min(1, Math.max(0, drag.fx + mv(e.clientX - drag.x, drag.r.width, wx)));
+    fe.f.y = Math.min(1, Math.max(0, drag.fy + mv(e.clientY - drag.y, drag.r.height, wy)));
+    feApply();
+  });
+  const endDrag = e => { if (drag && e.pointerId === drag.id) drag = null; };
+  on($('feFrame'), 'pointerup', endDrag); on($('feFrame'), 'pointercancel', endDrag);
+  on($('feFrame'), 'wheel', e => {
+    if (!fe || fe.f.fit) return;
+    e.preventDefault();
+    fe.f.z = Math.min(4, Math.max(1, fe.f.z * Math.exp(-e.deltaY * .0015))); $('feZoom').value = fe.f.z; feApply();
+  }, {passive:false});
+  async function saveFrame(frame, msg) {
+    const it = fe.it;
+    const r = await api('/admin/media/' + encodeURIComponent(it.id), {method:'PATCH', body:{frame}, admin:true});
+    it.frame = r.item.frame; closeFrame(); draw(); toast(msg);
+  }
+  $('feSave').onclick = () => saveFrame(fe.f, 'Frame saved — the homepage shows it like this');
+  $('feReset').onclick = () => saveFrame(null, 'Back to the automatic fit');
   const byId = id => media.find(m => m.id === id);
   const TYPE = {image:'PHOTO', gif:'GIF', video:'VIDEO'};
+  const CROP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"/></svg>';
 
   /* ---------- featured slots ---------- */
   function slotEl(i) {
@@ -103,8 +182,9 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
     if (it) {
       d.draggable = true;
       d.append(framed(it, true));
-      d.insertAdjacentHTML('beforeend', `<span class="num">${pad(i + 1)}</span><span class="ttl"></span><button class="sw" title="Change">⇄</button><button class="x" title="Remove from featured">✕</button>`);
+      d.insertAdjacentHTML('beforeend', `<span class="num">${pad(i + 1)}</span><span class="ttl"></span><button class="fr" title="Fit to frame" aria-label="Fit to frame">${CROP}</button><button class="sw" title="Change">⇄</button><button class="x" title="Remove from featured">✕</button>`);
       d.querySelector('.ttl').textContent = it.title;
+      d.querySelector('.fr').onclick = e => { e.stopPropagation(); openFrame(it); };
       d.querySelector('.x').onclick = e => { e.stopPropagation(); featured[i] = null; saveFeatured('Removed from featured'); };
     } else {
       // an empty spot shows what the website fills it with automatically (newest from the gallery)
@@ -153,7 +233,9 @@ export function startManager({setBadge = () => {}, goSub = () => {}} = {}) {
     const th = document.createElement('div'); th.className = 'thumb'; th.append(framed(it, false));
     th.insertAdjacentHTML('beforeend', `<span class="badge">${TYPE[it.type]}</span>` +
       (slot >= 0 ? `<span class="feat">★ HOMEPAGE ${pad(slot + 1)}</span>` : '') +
-      `<span class="gno${gi >= 0 ? '' : ' off'}">${gi >= 0 ? `#${pad(gi + 1)} ON WEBSITE` : 'HIDDEN FROM WEBSITE'}</span>`);
+      `<span class="gno${gi >= 0 ? '' : ' off'}">${gi >= 0 ? `#${pad(gi + 1)} ON WEBSITE` : 'HIDDEN FROM WEBSITE'}</span>` +
+      `<button class="frb" type="button" title="Choose how it sits in its homepage frame">${CROP}<span>FIT TO FRAME</span></button>`);
+    th.querySelector('.frb').onclick = () => openFrame(it);
     const v = th.querySelector('video');
     if (v) { a.onmouseenter = () => v.play().catch(() => {}); a.onmouseleave = () => v.pause(); }
     const m = document.createElement('div'); m.className = 'meta';

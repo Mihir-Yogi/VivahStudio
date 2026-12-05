@@ -128,9 +128,10 @@ export function startHero({hero:HERO, openLB, signal}) {
     }) : null};
   }
 
-  /* ---------- blurred side fill for portrait media ----------
-     Anything narrower than BLUR_BELOW (portrait and square) is shown whole in the
-     middle of the card, with a soft blurred copy of itself filling both sides. */
+  /* ---------- blurred fill for pictures shown whole ----------
+     A picture shown whole (his "Show whole photo" choice, or by default anything narrower
+     than BLUR_BELOW: portrait and square) sits in the middle of the card, with a soft
+     blurred copy of itself filling the rest. */
   const BLUR_BELOW = 1.05, BGW = 48, BGH = 30;
   const BLANK = new THREE.DataTexture(new Uint8Array([19, 19, 19, 255]), 1, 1); BLANK.needsUpdate = true;
   function makeBg() {
@@ -154,7 +155,7 @@ export function startHero({hero:HERO, openLB, signal}) {
   const CARD_W = 2.1, CARD_H = 1.32, GAP = .03, STEP = CARD_W + GAP, NX = 28, NY = 3;
   const vs = `varying vec2 vUv;varying float vZ;void main(){vUv=uv;vZ=position.z;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
   // clipSide: -1 keeps only what is behind the headline's depth, 1 only what is in front, 0 everything
-  const fs = `uniform sampler2D map,bg;uniform vec2 cover,contain;uniform float aspect,ready,radius,fit,clipSide;varying vec2 vUv;varying float vZ;
+  const fs = `uniform sampler2D map,bg;uniform vec2 cover,contain,ofs;uniform float aspect,ready,radius,fit,clipSide;varying vec2 vUv;varying float vZ;
 void main(){
   if(clipSide*(vZ+${Z_TEXT.toFixed(2)})<0.)discard;
   vec2 q=(abs(vUv-.5)-.5)*vec2(aspect,1.)+radius;
@@ -166,11 +167,11 @@ void main(){
   if(fit>.5){
     // whole picture in the middle, blurred copy on both sides
     vec2 s=(uv-.5)*contain+.5;
-    float fx=fwidth(s.x)*1.5;
-    float inside=smoothstep(-fx,fx,s.x)*smoothstep(-fx,fx,1.-s.x);
-    float shade=.5+.08*smoothstep(.0,.25,min(abs(s.x),abs(1.-s.x)));
+    vec2 fx=fwidth(s)*1.5;
+    float inside=smoothstep(-fx.x,fx.x,s.x)*smoothstep(-fx.x,fx.x,1.-s.x)*smoothstep(-fx.y,fx.y,s.y)*smoothstep(-fx.y,fx.y,1.-s.y);
+    float shade=.5+.08*smoothstep(.0,.25,min(min(abs(s.x),abs(1.-s.x)),min(abs(s.y),abs(1.-s.y))));
     m=mix(texture2D(bg,uv).rgb*shade,texture2D(map,clamp(s,0.,1.)).rgb,inside);
-  } else m=texture2D(map,(uv-.5)*cover+.5).rgb;
+  } else m=texture2D(map,(uv-.5)*cover+ofs).rgb;
   vec3 c=mix(vec3(.075),m,ready);
   float edge=smoothstep(-.012-px,-.012,d);
   gl_FragColor=vec4(mix(c,vec3(1.),edge*.1),a);
@@ -179,16 +180,21 @@ void main(){
   const cards = HERO.map((item, i) => {
     const geo = new THREE.PlaneGeometry(1, 1, NX, NY);
     const mat = new THREE.ShaderMaterial({vertexShader:vs, fragmentShader:fs, transparent:true, side:THREE.DoubleSide,
-      uniforms:{map:{value:null}, bg:{value:BLANK}, cover:{value:new THREE.Vector2(1, 1)}, contain:{value:new THREE.Vector2(1, 1)},
+      uniforms:{map:{value:null}, bg:{value:BLANK}, cover:{value:new THREE.Vector2(1, 1)}, ofs:{value:new THREE.Vector2(.5, .5)}, contain:{value:new THREE.Vector2(1, 1)},
         aspect:{value:CARD_W / CARD_H}, ready:{value:0}, radius:{value:.018}, fit:{value:0}, clipSide:{value:0}}});
     const c = {i, title:item.title, item, geo, mat, rect:null, bg:null, w:0, h:0, media:null};
     c.load = () => { c.media = makeMedia(item, (w, h, from, swapTo) => {
       if (swapTo) mat.uniforms.map.value = swapTo; // the film replaced its poster
-      const va = w / h, ca = CARD_W / CARD_H, u = mat.uniforms;
-      u.cover.value.set(va > ca ? ca / va : 1, va > ca ? 1 : va / ca);
+      const va = w / h, ca = CARD_W / CARD_H, u = mat.uniforms, f = item.frame;
+      // his "Fit to frame" choice from the media manager; not set: the automatic rule
+      const fit = f ? !!f.fit : va < BLUR_BELOW, z = f && !f.fit ? f.z || 1 : 1;
+      const sx = (va > ca ? ca / va : 1) / z, sy = (va > ca ? 1 : va / ca) / z;
+      u.cover.value.set(sx, sy);
+      // the point he chose stays in view (texture rows run bottom-up, hence the flip)
+      u.ofs.value.set(f && !f.fit ? .5 + (f.x - .5) * (1 - sx) : .5, f && !f.fit ? .5 - (f.y - .5) * (1 - sy) : .5);
       u.contain.value.set(va < ca ? ca / va : 1, va < ca ? 1 : va / ca);
       c.w = w; c.h = h;
-      if (va < BLUR_BELOW) {
+      if (fit) {
         c.bg = c.bg || makeBg(); u.bg.value = c.bg.tex; u.fit.value = 1;
         c.bg.draw(from || c.media.el, w, h);
       }

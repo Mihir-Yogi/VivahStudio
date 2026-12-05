@@ -212,6 +212,25 @@ export default function AdminMarkup() {
           </footer>
         </div>
       </div>
+      {/* fit to frame: how a picture sits in its homepage card (the gallery always shows the original) */}
+      <div className="modal" id="frameEd" role="dialog" aria-modal="true" aria-labelledby="feTitle">
+        <div className="sheet fe-sheet">
+          <header><h3 id="feTitle">Fit to frame</h3><button className="pill ghost" id="feClose" type="button">CLOSE ✕</button></header>
+          <div className="fe-body">
+            <div className="fe-modes">
+              <button className="pill" type="button" data-m="fill">FILL THE FRAME</button>
+              <button className="pill" type="button" data-m="fit">SHOW WHOLE PHOTO</button>
+            </div>
+            <div className="fe-frame" id="feFrame" />
+            <label className="fe-zoom" id="feZoomRow"><span>ZOOM</span><input type="range" id="feZoom" min="1" max="4" step="0.01" /></label>
+            <p className="note" id="feHint" />
+          </div>
+          <footer>
+            <button className="pill ghost" id="feReset" type="button">AUTOMATIC</button>
+            <button className="pill solid" id="feSave" type="button">SAVE</button>
+          </footer>
+        </div>
+      </div>
       <div id="toast" role="status" />
     </>
   );

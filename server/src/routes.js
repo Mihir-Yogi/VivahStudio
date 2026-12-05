@@ -7,7 +7,7 @@ import {OAuth2Client} from 'google-auth-library';
 import {del as blobDel} from '@vercel/blob';
 import {handleUpload} from '@vercel/blob/client';
 import {SLOTS, fillShowcase, byNewest, CATEGORIES, EVENTS, typeOf, extOf, view, srcOf, thumbOf, iso, mins, slotsOf, DAY,
-  normalizeCalendar, publicReview, cleanProfile, youtubeId, youtubeWatch} from '@vivah/shared';
+  normalizeCalendar, publicReview, cleanProfile, youtubeId, youtubeWatch, cleanFrame} from '@vivah/shared';
 import {removeDemo} from './remove-demo.js';
 import {broadcast, eventsHandler} from './events.js';
 import {botRoutes} from './bot.js';
@@ -86,7 +86,7 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
   }
   const adminView = m => ({id:m.id, title:m.title, category:m.category, type:m.type, src:srcOf(m), inGallery:!!m.inGallery,
     order:m.order, name:m.name, size:m.size, added:m.added,
-    thumb:thumbOf(m) || null, lqip:m.lqip || null, w:m.w || 0, h:m.h || 0});
+    thumb:thumbOf(m) || null, lqip:m.lqip || null, w:m.w || 0, h:m.h || 0, frame:m.frame || null});
   async function usage() {
     if (blob) return (await store.listMedia()).reduce((n, m) => n + (m.blob ? m.size || 0 : 0), 0);
     let n = 0;
@@ -339,6 +339,7 @@ export function createApi({store, uploadsDir, adminKey, adminHash = '', maxUploa
     if ('title' in b) patch.title = str(b.title, 120) || 'Untitled';
     if ('category' in b) patch.category = str(b.category, 40);
     if ('inGallery' in b) patch.inGallery = !!b.inGallery;
+    if ('frame' in b) patch.frame = cleanFrame(b.frame);
     const it = await store.updateMedia(req.params.id, patch);
     if (!it) return bad(res, 'Not found', 404);
     changed(req);
