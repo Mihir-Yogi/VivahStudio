@@ -3,8 +3,8 @@
    Runs on its own, straight away (no three.js, no React, no API): the page
    inlines this function right after the intro's markup, so the camera shows
    as soon as its first frame arrives — before the rest of the app loads.
-   Frames have the background already removed: /dslr/f001–f184.webp (desktop),
-   /dslr/m/f001–f092.webp (phones, slow or data-saver connections).
+   Frames have the background already removed: /dslr/f001–f184.webp (1280px, desktop),
+   /dslr/m/f001–f092.webp (960px, every other frame: phones, slow or data-saver connections).
    The site runtime reads VIVAH_INTRO.q (0…1) to bring the headline in after.
    Keep this function self-contained: it is sent to the browser as source text.
    ===================================================================== */
@@ -38,7 +38,7 @@ export function vivahIntro() {
       if (next >= N || !api.ok) return;
       const i = order[next++], im = new Image();
       im.decoding = 'async';
-      im.src = `${DIR}f${String(i + 1).padStart(3, '0')}.webp?v=2`; // v=2: re-cut frames (no outline, soft edges)
+      im.src = `${DIR}f${String(i + 1).padStart(3, '0')}.webp?v=3`; // v=3: re-cut from the 1280px originals (highlights kept, no grey floor band)
       // decode() finishes the WebP decoding off the main thread before the frame is ever drawn
       (im.decode ? im.decode() : new Promise((ok, no) => { im.onload = ok; im.onerror = no; })).then(() => {
         imgs[i] = im;
@@ -64,8 +64,8 @@ export function vivahIntro() {
       cv.style.opacity = alpha;
       cv.style.visibility = alpha > 0 ? '' : 'hidden';
       if (alpha <= 0) return;
-      const dpr = Math.min(devicePixelRatio || 1, lite ? 1.5 : 2), w = Math.round(W * dpr), h = Math.round(H * dpr), key = w + 'x' + h;
-      if (key !== sizeKey) { cv.width = w; cv.height = h; sizeKey = key; shown = -1; }
+      const dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(W * dpr), h = Math.round(H * dpr), key = w + 'x' + h;
+      if (key !== sizeKey) { cv.width = w; cv.height = h; sizeKey = key; shown = -1; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
       const i = nearest(Math.round(Math.min(1, q / .86) * (N - 1))), zoom = 1 + q * .12;
       if (i < 0 || (i === shown && Math.abs(zoom - shownZ) < .0005)) return; // nothing new to paint
       shown = i; shownZ = zoom;

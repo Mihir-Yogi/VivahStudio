@@ -95,6 +95,17 @@ main{max-width:1280px;margin:0 auto;padding:46px 32px 120px}
 .pick .thumb{pointer-events:none}
 .pick.slots{grid-template-columns:repeat(4,1fr)}
 .sheet footer{display:flex;gap:8px;justify-content:flex-end;padding:14px 18px;border-top:1px solid var(--line)}
+/* install guide */
+.ig-sheet{width:min(440px,100%)}
+.ig-body{padding:18px 20px 20px;overflow:auto}
+.ig-steps{list-style:none;counter-reset:ig;display:grid;gap:14px}
+.ig-steps li{counter-increment:ig;display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:center;font-size:15px;line-height:1.45}
+.ig-steps li::before{content:counter(ig);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600}
+.ig-steps b{font-weight:600}
+.ig-ic{display:inline-grid;place-items:center;width:26px;height:26px;margin:0 3px;vertical-align:-8px;border:1px solid var(--line2);border-radius:6px}
+.ig-ic svg{width:16px;height:16px}
+.ig-note{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.5;color:var(--mid)}
+.ig-note:empty{display:none}
 #toast{position:fixed;left:50%;bottom:24px;z-index:30;transform:translate(-50%,20px);padding:9px 16px;border-radius:99px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;letter-spacing:.03em;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .warn{margin-bottom:34px;padding:14px 18px;border:1px solid rgba(232,199,112,.45);border-radius:6px;background:rgba(232,199,112,.06);font-size:13px;line-height:1.5;color:var(--ink)}

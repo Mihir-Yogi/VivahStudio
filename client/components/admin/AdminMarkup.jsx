@@ -191,6 +191,17 @@ export default function AdminMarkup() {
         <Tabs className="bnav" />
       </div>
 
+      {/* how to install the admin when the browser can't do it in one tap (iPhone, some Android browsers) */}
+      <div className="modal" id="installGuide" role="dialog" aria-modal="true" aria-labelledby="igTitle">
+        <div className="sheet ig-sheet">
+          <header><h3 id="igTitle">Install VIVAH Admin</h3><button className="pill ghost" id="igClose" type="button">CLOSE ✕</button></header>
+          <div className="ig-body">
+            <ol className="ig-steps" id="igSteps" />
+            <p className="ig-note" id="igNote" />
+          </div>
+        </div>
+      </div>
+
       <div className="modal" id="modal">
         <div className="sheet">
           <header><h3 id="mtitle" /><button className="pill ghost" id="mclose">CLOSE ✕</button></header>

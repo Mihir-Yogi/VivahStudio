@@ -29,8 +29,8 @@ export default async function Home() {
   return (
     <>
       {/* the first camera frame starts downloading straight away */}
-      <link rel="preload" as="image" href="/dslr/f001.webp?v=2" media="(min-width: 700px)" />
-      <link rel="preload" as="image" href="/dslr/m/f001.webp?v=2" media="(max-width: 699px)" />
+      <link rel="preload" as="image" href="/dslr/f001.webp?v=3" media="(min-width: 700px)" />
+      <link rel="preload" as="image" href="/dslr/m/f001.webp?v=3" media="(max-width: 699px)" />
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd([organizationLd(content.profile), websiteLd(), personLd(content.profile)].filter(Boolean))} />
       <Stage hasGallery={(content.gallery || []).length > 0} />
       <Booking />
